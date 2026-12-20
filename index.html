@@ -1586,6 +1586,14 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   .wo-mark { min-height: 44px; }
 }
 </style>
+<style>
+/* 홈 화면 높이 맞춤 (설치 앱·태블릿): 창 높이가 남으면 카드가 아래까지 늘어나 빈 공간이 없다.
+   내용이 더 길면 지금처럼 스크롤된다. 배경화면 모드(?wall)와 좁은 화면(900px 미만)은 그대로. */
+@media (min-width: 900px) {
+  html:not(.wall) .wrap { min-height: 100vh; min-height: 100dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
+  html:not(.wall) .wrap > .row { min-height: 0; }
+}
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>
