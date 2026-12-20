@@ -152,8 +152,62 @@
 5. 초보자가 이해하고 유지보수할 수 있는 구조를 우선한다.
 6. 클라우드 동기화는 데이터 충돌과 오프라인 상황까지 고려한다.
 
-## 10. 앞으로 정할 것
+## 10. 3단계 PWA 사전 조사 (Gemini, 2026-12-20)
 
-- [ ] 웹에 올릴 곳 (PWA로 설치하려면 `https://` 주소가 필요)
+Gemini가 조사한 내용을 정리했다. **"확인 필요"** 표시는 공식 문서로 다시 확인하기 전까지 사실로 쓰지 않는다. 호스팅은 아직 정하지 않았다.
+
+### 10-1. 무료 정적 호스팅 비교
+
+`index.html` 한 파일과 `localStorage`만 쓰는 지금 구조 기준이다.
+
+| 항목 | GitHub Pages | Netlify | Cloudflare Pages |
+|---|---|---|---|
+| 설정 난이도 | 낮음. Git 저장소만 연결하면 배포 | 낮음. Git 연결 또는 파일 끌어다 놓기 | 낮음~중간. Git 연결 또는 Wrangler 도구 |
+| 비공개(접근 제한) | 무료는 공개 사이트 중심 (**확인 필요**) | 비밀번호 보호는 상위 플랜 (**확인 필요**) | Cloudflare Access와 조합하면 이메일 기반 제한 가능 (**확인 필요**) |
+| 기본 주소 | `*.github.io` | `*.netlify.app` | `*.pages.dev` |
+| 장점 | 지금 쓰는 Git 흐름과 가장 자연스럽게 이어짐 | 미리보기·배포 화면이 직관적. 무료 한도 확인 필요 | 트래픽·도메인 확장이 좋음 |
+| 공식 문서 | https://docs.github.com/pages | https://www.netlify.com/pricing/ | https://developers.cloudflare.com/pages/ |
+
+- 세 곳 모두 기본 주소는 **주소를 아는 사람이면 누구나 열 수 있다.** 주소를 숨기는 것은 보안이 아니다.
+- 그래서 `startpage-todoist-token`, `startpage-gcal-bridge`는 지금처럼 화면 입력칸(localStorage)에만 두고, 코드·저장소·백업 파일에는 넣지 않는다. 이 규칙은 그대로 유지한다.
+
+### 10-2. 주소가 바뀌면 기록은?
+
+- **기록이 새로 시작된다.** 브라우저는 출처(프로토콜 + 도메인 + 포트)마다 localStorage를 따로 둔다. `file://`에서 `https://`로 옮기거나 호스팅 주소가 바뀌면 기존 `startpage-` 기록은 따라오지 않는다.
+- **옮기는 방법:** 1단계에서 만든 백업 기능(`BACKUP_PLAN.md`, format 1)을 쓴다.
+  1. 기존 파일에서 사이드바 "백업" → 내보내기 (비밀 키 2개는 빠짐)
+  2. 새 `https://` 주소에서 가져오기 → 미리보기 → 복원
+  3. 홈·캘린더·공부·운동 화면을 확인하고, 투두이스트·구글 캘린더는 새 주소에서 **다시 연결**한다 (비밀 키는 백업에 없으므로)
+- 기기(노트북·탭)마다 따로 옮겨야 한다. 4단계 클라우드 동기화 전까지는 기기별 백업 파일을 보관한다.
+- `startpage-` 저장 이름은 바꾸지 않는다.
+
+### 10-3. 설치(PWA) 최소 요건: 삼성 인터넷·Chrome
+
+| 요건 | 내용 | 상태 |
+|---|---|---|
+| HTTPS | `https://` 주소에서 열려야 한다. 개발 중 `localhost`는 예외 | 확인됨 (일반 원칙) |
+| Web App Manifest | `manifest.json`에 `name` 또는 `short_name`, `start_url`, `display`(예: `standalone`), 크기별 `icons` | 세부 필수 항목은 **확인 필요** |
+| Service Worker | 설치 조건으로 `fetch` 처리기가 지금도 필수인지 | **확인 필요** (Chrome은 최근 버전에서 조건이 완화됐다는 이야기가 있음) |
+| 캐시 관리 | 서비스 워커를 쓰면 캐시 버전을 관리해야 예전 `index.html`이 계속 뜨는 문제를 막을 수 있다 | 설계할 때 반영 |
+| 기기 점검 | 갤럭시 탭에서 삼성 인터넷과 Chrome 각각: 설치 안내, `?wall` 모드, 가로·세로 전환 | 3단계 테스트 항목 |
+
+공식 문서
+
+- MDN Web App Manifest: https://developer.mozilla.org/en-US/docs/Web/Manifest
+- MDN Service Worker API: https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API
+- web.dev PWA 설치: https://web.dev/learn/pwa/installation
+- 삼성 인터넷 개발자 문서: https://developer.samsung.com/internet
+
+### 10-4. 나중에 조사할 것
+
+| 시점 | 조사 내용 |
+|---|---|
+| 4단계 전 | Supabase 무료 한도, 로그인 방식, `startpage-` 기록 옮기기와 충돌 해결 방법 |
+| 디자인 개선 때 | 미니멀 모노크롬 대시보드 참고 사례, `--gold` 강조색 유지 여부 |
+| 새 기능 전 | Open-Meteo 대기질을 대신할 무료 API 후보와 호출 제한 |
+
+## 11. 앞으로 정할 것
+
+- [ ] 웹에 올릴 곳 (PWA로 설치하려면 `https://` 주소가 필요). 후보: GitHub Pages, Cloudflare Pages, Netlify (10-1 참고)
 - [ ] 클라우드 동기화에 쓸 서비스 (Supabase 검토 중)
 - [ ] Vite 도입 여부
