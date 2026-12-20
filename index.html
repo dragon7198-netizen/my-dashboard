@@ -1364,6 +1364,9 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 .bk-cmp td.chg { color: var(--gold); font-weight: 700; }
 .bk-list { margin: 10px 0 0; padding-left: 18px; font-size: 0.8rem; line-height: 1.6; color: var(--muted); }
 .bk-list:empty { display: none; }
+.bk-btns button[hidden], .bk-ask[hidden] { display: none; }
+.bk-ask { margin: 0 0 16px; padding: 14px 16px; border: 1px solid rgba(200, 173, 127, .45); border-radius: 8px; }
+.bk-ask p { margin: 0 0 12px; font-size: 0.86rem; line-height: 1.6; }
 </style>
 </head>
 <body>
@@ -3878,11 +3881,17 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
     <table class="bk-cmp"><thead><tr><th>항목</th><th>지금</th><th>백업</th></tr></thead><tbody id="bk-cmp"></tbody></table>
     <ul class="bk-list" id="bk-list"></ul>
   </div>
+  <div class="bk-ask" id="bk-ask" hidden>
+    <p>지금 기록을 이 백업으로 바꿀까요? 바꾸기 전에 지금 기록을 자동으로 한 번 더 내려받아요. 백업에 없는 항목과 투두이스트·캘린더 연결은 그대로 둬요.</p>
+    <div class="bk-btns"><button type="button" class="bk-main" id="bk-yes">정말 복원하기</button><button type="button" id="bk-no">취소</button></div>
+  </div>
   <p class="bk-msg" id="bk-msg" role="status" aria-live="polite"></p>
   <input type="file" id="bk-file" accept=".json,application/json" hidden>
   <div class="bk-btns">
     <button type="button" class="bk-main" id="bk-export">내보내기</button>
     <button type="button" id="bk-import">가져오기</button>
+    <button type="button" id="bk-restore" hidden>이 백업으로 복원</button>
+    <button type="button" class="bk-main" id="bk-reload" hidden>새로고침</button>
     <button type="button" id="bk-close">닫기</button>
   </div>
 </dialog>
@@ -4000,6 +4009,8 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   $("sb-bk").addEventListener("click", function () {
     showSummary(collect()); say("");
     var pv = $("bk-pv"); if (pv) pv.hidden = true;
+    ["bk-restore", "bk-ask"].forEach(function (id) { if ($(id)) $(id).hidden = true; });
+    window.__dashBackup.pending = null;
     sumEl.hidden = false;
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
   });
@@ -4047,13 +4058,15 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
     var keep = Object.keys(cur).filter(function (k) { return keys.indexOf(k) === -1; });
     list.appendChild(li("백업에 든 저장 이름 " + keys.length + "개"));
     if (unknown.length) list.appendChild(li("지금 코드가 모르는 이름 " + unknown.length + "개: " + unknown.join(", ")));
+    var diff = keys.filter(function (k) { return cur[k] !== b.data[k]; });
+    list.appendChild(li("내용이 바뀌는 이름 " + diff.length + "개" + (diff.length ? ": " + diff.join(", ") : " (지금과 똑같아요)")));
     if (keep.length) list.appendChild(li("백업에 없어서 그대로 둘 이름 " + keep.length + "개: " + keep.join(", ")));
     list.appendChild(li("투두이스트 토큰과 캘린더 연결은 바뀌지 않아요."));
     pv.hidden = false;
     $("bk-sum").hidden = true;  /* 표 안에 '지금' 칸이 있으니 위 요약은 잠시 숨김 */
   }
 
-  function fail(text) { B.pending = null; pv.hidden = true; $("bk-sum").hidden = false; say("가져올 수 없어요: " + text + " 지금 기록은 그대로예요.", "bad"); }
+  function fail(text) { B.pending = null; pv.hidden = true; $("bk-sum").hidden = false; $("bk-restore").hidden = true; $("bk-ask").hidden = true; say("가져올 수 없어요: " + text + " 지금 기록은 그대로예요.", "bad"); }
 
   $("bk-import").addEventListener("click", function () { $("bk-file").value = ""; $("bk-file").click(); });
   $("bk-file").addEventListener("change", function () {
@@ -4073,10 +4086,84 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
       if (!Object.keys(b.data).length) return fail("백업에 기록이 하나도 없어요.");
       B.pending = b;
       showPreview(b);
-      say("검사를 통과했어요. 아직 기록은 바꾸지 않았어요. 복원 기능은 다음 단계에서 추가돼요.", "ok");
+      $("bk-restore").hidden = false;
+      say("검사를 통과했어요. 아직 기록은 바꾸지 않았어요. 내용을 확인하고 '이 백업으로 복원'을 누르면 바뀌어요.", "ok");
     };
     reader.readAsText(f);
   });
+})();
+</script>
+<script>
+/* ── 기록 백업: 가져오기 2단계 = 실제 복원 (2026-12-20 추가) ──
+   순서: 확인 받기 → 다시 검사 → 지금 기록 자동 백업(실패하면 멈춤)
+        → 바꾸기 직전 값 보관 → 하나씩 쓰기 → 오류가 나면 전부 원래 값으로 되돌리기
+   - 백업에 없는 키는 지우지 않는다.
+   - 비밀 키(토큰, 캘린더 연결)는 검사에서 이미 막혀서 절대 바뀌지 않는다.
+   - 성공하면 새로고침해야 화면에 반영된다. 새로고침 전에는 창을 닫을 수 없게 해서
+     예전 화면이 옛 값으로 다시 저장하는 일을 막는다. */
+(function () {
+  var B = window.__dashBackup;
+  var $ = function (id) { return document.getElementById(id); };
+  if (!B || !$("bk-restore")) return;
+  var dlg = $("bk"), msgEl = $("bk-msg"), done = false;
+  function say(text, kind) { msgEl.textContent = text; msgEl.className = "bk-msg" + (kind ? " " + kind : ""); }
+  function busy(on) { ["bk-export", "bk-import", "bk-restore", "bk-close", "bk-yes", "bk-no"].forEach(function (id) { if ($(id)) $(id).disabled = on; }); }
+
+  $("bk-restore").addEventListener("click", function () { if (B.pending) { $("bk-ask").hidden = false; $("bk-yes").focus(); } });
+  $("bk-no").addEventListener("click", function () { $("bk-ask").hidden = true; say("취소했어요. 기록은 그대로예요."); });
+
+  /* 실제 복원. 결과를 { ok, step, message } 로 돌려준다 (테스트하기 쉽게 분리) */
+  B.restore = function (b) {
+    // 1. 다시 검사 (미리보기 뒤에 바뀌었을 가능성까지 막기)
+    var r = B.check(b);
+    if (r.problems.length || r.warnings.length) return { ok: false, step: "check", message: "검사를 통과하지 못했어요." };
+    var keys = Object.keys(b.data);
+    if (!keys.length) return { ok: false, step: "check", message: "백업에 기록이 없어요." };
+    // 2. 지금 기록 자동 백업. 실패하면 여기서 멈춤 (아무것도 안 바뀜)
+    var auto;
+    try { auto = B.makeBackup(); auto.name = auto.name.replace("my-dashboard-backup-", "my-dashboard-before-restore-"); B.download(auto.text, auto.name); }
+    catch (e) { return { ok: false, step: "autobackup", message: "지금 기록을 자동 백업하지 못해서 복원을 멈췄어요. (" + e.message + ")" }; }
+    // 3. 바꾸기 직전 값 보관 (없던 키는 null)
+    var old = {};
+    keys.forEach(function (k) { old[k] = localStorage.getItem(k); });
+    // 4. 하나씩 쓰고, 제대로 들어갔는지 바로 확인
+    var written = [];
+    try {
+      keys.forEach(function (k) {
+        localStorage.setItem(k, b.data[k]);
+        written.push(k);
+        if (localStorage.getItem(k) !== b.data[k]) throw new Error(k + " 값이 제대로 저장되지 않았어요.");
+      });
+    } catch (e) {
+      // 5. 오류: 지금까지 쓴 것을 전부 원래 값으로 되돌림
+      var bad = [];
+      written.forEach(function (k) {
+        try { if (old[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, old[k]); } catch (e2) { bad.push(k); }
+      });
+      return { ok: false, step: "write", autoName: auto.name, message: bad.length
+        ? "복원 중 오류가 나서 되돌리려 했지만 " + bad.length + "개는 되돌리지 못했어요: " + bad.join(", ") + ". 자동 백업 파일(" + auto.name + ")로 다시 복원해 주세요."
+        : "복원 중 오류가 나서 원래 기록으로 모두 되돌렸어요. (" + e.message + ")" };
+    }
+    return { ok: true, step: "done", count: keys.length, autoName: auto.name };
+  };
+
+  $("bk-yes").addEventListener("click", function () {
+    var b = B.pending; if (!b) return;
+    busy(true);
+    var res = B.restore(b);
+    if (res.ok) {
+      done = true; B.pending = null;
+      $("bk-ask").hidden = true; $("bk-restore").hidden = true;
+      $("bk-reload").hidden = false; $("bk-reload").disabled = false; $("bk-reload").focus();
+      say("복원했어요 (" + res.count + "개 항목). 먼저 받은 자동 백업 파일(" + res.autoName + ")이 저장됐는지 확인한 뒤 '새로고침'을 눌러 주세요.", "ok");
+    } else {
+      busy(false); $("bk-ask").hidden = true;
+      say(res.message + (res.step === "write" ? "" : " 지금 기록은 그대로예요."), "bad");
+    }
+  });
+  $("bk-reload").addEventListener("click", function () { location.reload(); });
+  /* 복원 뒤에는 Esc로 창이 닫히지 않게 (새로고침 전에 옛 화면을 만지지 않도록) */
+  dlg.addEventListener("cancel", function (e) { if (done) e.preventDefault(); });
 })();
 </script>
 </body>
