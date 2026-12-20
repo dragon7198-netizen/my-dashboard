@@ -1368,6 +1368,55 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 .bk-ask { margin: 0 0 16px; padding: 14px 16px; border: 1px solid rgba(200, 173, 127, .45); border-radius: 8px; }
 .bk-ask p { margin: 0 0 12px; font-size: 0.86rem; line-height: 1.6; }
 </style>
+<style>
+/* ── 터치 버튼 44px: 홈 화면 (2026-12-20 추가, docs/TOUCH_PLAN.md) ──
+   손가락으로 누르는 기기(pointer: coarse)에서만 적용. 노트북(마우스) 화면은 그대로.
+   기본은 버튼 자체를 44px로 키우기. 모양을 지켜야 하는 작은 버튼은
+   '투명한 두꺼운 테두리 + 안쪽 선(box-shadow inset)'으로 크기만 키운다. */
+@media (pointer: coarse) {
+  /* 검색줄: 40px → 44px (입력칸도 같이 맞춤) */
+  .search .go, .search select, .search input[type="text"] { height: 44px; }
+
+  /* 글자 버튼: 투두이스트 연결, 할 일 추가, 퀴즈 이전·다음, 토큰 저장·취소 */
+  .td-actions button:not(.hd-btn), .td-add button, .qz-nav button, .td-panel-row button { min-height: 44px; }
+  .td-panel-row input { min-height: 44px; }
+
+  /* 퀴즈 보기 4개: 38px → 44px */
+  .qz-choices button { min-height: 44px; }
+
+  /* 할 일 한 줄: 줄 높이 44px, 체크 동그라미는 모양 그대로 두고 누르는 범위만 44px */
+  .td-list li { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+  .td-list input[type="checkbox"] {
+    width: 44px; height: 44px; margin: 0 -13.5px;
+    border: 13.5px solid transparent; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .td-list input[type="checkbox"]:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
+  .td-list input[type="checkbox"]:checked { border-color: transparent; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--ink); }
+  .td-list li.done input[type="checkbox"]:checked { border-color: transparent; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--faint); }
+  /* 할 일 지우기 ×: 배경·테두리가 없어서 크기만 키우고 여백으로 자리 유지 */
+  .td-del { width: 44px; height: 44px; margin: -8px; }
+
+  /* 날씨 새로고침 ○: 30px → 누르는 범위 44px, 보이는 원은 30px 그대로 */
+  .hd-btn {
+    width: 44px; height: 44px; margin: -7px;
+    border: 7px solid transparent; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .td-actions button.hd-btn:hover, .hd-btn:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+  /* D-day 편집·추가 알약: 24px → 누르는 범위 44px, 보이는 알약은 그대로 */
+  .dd-edit {
+    min-height: 44px; margin: -10px; border: 11px solid transparent; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .dd-edit:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+  /* D-day 편집 창: 추가·닫기·삭제·★ 버튼과 입력칸 */
+  .dd-form input, .dd-panel button, .dd-list button { min-height: 44px; }
+  .dd-list li .dd-star { min-width: 44px; }
+}
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>

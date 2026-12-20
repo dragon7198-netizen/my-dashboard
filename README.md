@@ -56,6 +56,7 @@ My-Dashboard/
     ├── TECH_STACK.md
     ├── CURRENT_STATUS.md
     ├── BACKUP_PLAN.md
+    ├── TOUCH_PLAN.md
     ├── LEARNING.md
     └── AI_HANDOFF.md
 ```
@@ -81,6 +82,7 @@ My-Dashboard/
 | `TECH_STACK.md` | 사용 기술, 데이터가 저장되는 곳, 비밀 정보 규칙 |
 | `CURRENT_STATUS.md` | 지금 상태와 다음 할 일 |
 | `BACKUP_PLAN.md` | 1단계 백업·복원 계획과 저장 키 목록 |
+| `TOUCH_PLAN.md` | 2단계 터치 버튼 44px 계획 |
 | `LEARNING.md` | 학습 기록, Git 사용법 |
 | `AI_HANDOFF.md` | AI 협업 지침. AI에게 작업을 맡길 때 먼저 보여 줄 문서 |
 
