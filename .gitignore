@@ -1,0 +1,19 @@
+# 공개 저장소에 올리면 안 되는 것들 (My Dashboard)
+
+# 백업 내보내기 파일 (내 기록이 들어 있음)
+my-dashboard-backup-*.json
+my-dashboard-before-restore-*.json
+*backup*.json
+*before-restore*.json
+백업*.json
+startpage-*.json
+
+# 메모·비밀이 들어갈 수 있는 파일
+*.txt
+.env
+.env.*
+
+# 편집기·운영체제 파일
+.vscode/
+Thumbs.db
+Desktop.ini
