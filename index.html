@@ -1417,6 +1417,105 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   .dd-list li .dd-star { min-width: 44px; }
 }
 </style>
+<style>
+/* ── 터치 버튼 44px: 캘린더·공부 화면 (2026-12-20 추가, docs/TOUCH_PLAN.md) ──
+   홈과 같은 규칙. 손가락으로 누르는 기기(pointer: coarse)에서만 적용, 노트북 화면은 그대로.
+   글자 버튼·입력칸은 높이 44px. 모양을 지켜야 하는 작은 버튼은
+   '투명한 두꺼운 테두리 + 안쪽 선(box-shadow inset)'으로 누르는 범위만 키운다.
+   옆 버튼과 붙어 있는 것은 위아래로만 키우고, 옆으로는 겹치지 않게 한다. */
+@media (pointer: coarse) {
+  /* ── 캘린더 ── */
+  /* 달 넘기기 ‹ ›: 32px → 누르는 범위 44px, 보이는 동그라미는 32px 그대로 */
+  .mc-nav {
+    width: 44px; height: 44px; margin: -6px;
+    border: 6px solid transparent; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .mc-nav:hover { border-color: transparent; }
+
+  /* 오늘로: 글자 버튼이라 높이 44px */
+  .mc-today { min-height: 44px; }
+
+  /* 제목 옆 알약(구글 연결, + 일정, + D-day): 위아래로만 누르는 범위 44px, 알약 모양 그대로 */
+  .gc-set {
+    min-height: 44px; margin: -7px 0; padding-left: 13px; padding-right: 13px;
+    border-style: solid; border-color: transparent; border-width: 7px 0; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+
+  /* 일정·구글 연결·D-day 입력 창: 저장·삭제·취소·연결 끊기 버튼과 입력칸 */
+  .gc-btns button { min-height: 44px; }
+  .ev-form input[type="text"], .ev-form input[type="date"], .ev-form input[type="time"],
+  .gc-col input, .ddf input { height: 44px; }
+  /* 종일 체크: 글자 '종일'까지 44px 높이로 눌리게 */
+  .ef-all { min-height: 44px; }
+
+  /* D-day 줄의 연필·휴지통: 28px → 누르는 범위 44px. 위아래로만 여백을 당겨 줄 높이는 그대로,
+     옆으로는 겹치지 않게 아이콘 사이가 조금 벌어짐 */
+  .dda button {
+    min-width: 44px; height: 44px; margin: -8px 0;
+    border: 8px solid transparent; background-clip: padding-box;
+  }
+  .dda button.sure { border-color: transparent; box-shadow: inset 0 0 0 1px rgba(255, 140, 120, .7); }
+
+  /* ── 공부 ── */
+  /* 목표 알약: 35px → 위아래로 누르는 범위 44px, 금색 알약 그대로 */
+  .st-goal {
+    min-height: 44px; margin: -5px 0; padding-left: 7px; padding-right: 15px;
+    border-color: transparent; border-width: 5px 0; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px rgba(200, 173, 127, .45);
+  }
+  .st-goal:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--gold); }
+  .st-goalform input, .st-goalform button { min-height: 44px; }
+
+  /* 편집·완료 알약: 25px → 위아래로 누르는 범위 44px */
+  .st-head .st-edit {
+    min-height: 44px; margin: -10px 0; padding-left: 13px; padding-right: 13px;
+    border-color: transparent; border-width: 10px 0; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .st-head .st-edit:hover { border-color: transparent; }
+
+  /* 차시 − +: 26px 동그라미 → 누르는 범위 44px. 서로 겹치지 않게 옆으로는 여백을 당기지 않음 */
+  .st-subj .pm button {
+    width: 44px; height: 44px; margin: -9px 0;
+    border: 9px solid transparent; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .st-subj .pm button:hover { border-color: transparent; }
+
+  /* × (과목·시험 지우기, 시험 고치기 취소): 28×20 → 44×44, 보이는 알약 그대로 */
+  .st-x {
+    min-width: 44px; min-height: 44px; margin: -12px 0;
+    border-color: transparent; border-width: 12px 8px; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .st-x:hover { border-color: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+  /* 내 D-day로·저장 (시험 줄): 23px → 위아래로 44px */
+  .st-x.st-send {
+    margin: -11px 0; border-color: transparent !important; border-width: 11px 0; padding-left: 11px !important; padding-right: 11px !important;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  /* ✓ 내 D-day: 23px → 위아래로 44px */
+  .st-sent {
+    min-height: 44px; margin: -11px 0; padding-left: 11px; padding-right: 11px;
+    border-color: transparent; border-width: 11px 0; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px rgba(200, 173, 127, .35);
+  }
+  .st-sent:hover { border-color: transparent; box-shadow: inset 0 0 0 1px #d99a84; }
+
+  /* 공부 사이트 ×: 모서리에 뜬 20px 동그라미. 옆 칸을 덮지 않도록 바깥으로는 1px만,
+     자기 칸 안쪽(왼쪽·아래)으로 넓혀 44px */
+  .st-links .st-x {
+    width: 44px; height: 44px; min-height: 0; margin: 0; top: -8px; right: -8px;
+    border-width: 1px 1px 23px 23px;
+  }
+
+  /* 입력 창: 과목·시험·사이트 추가, 시험 고치기, 차시 숫자칸 */
+  .st-prform input, .st-prform button, .st-exform input, .st-exform button,
+  .st-lform input, .st-lform button, .st-exedit input, .st-subj .ed input { min-height: 44px; }
+}
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>
