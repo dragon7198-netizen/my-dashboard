@@ -1351,6 +1351,20 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 .bk-btns .bk-main:hover { background: transparent; color: var(--ink); }
 .bk-btns button:disabled { opacity: .4; cursor: default; }
 </style>
+<style>
+/* ── 기록 백업: 가져오기 미리보기 (2026-12-20 추가) ── */
+.bk-pv { margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .02); }
+.bk-pv[hidden], .bk-sum[hidden] { display: none; }
+.bk-pv h3 { margin: 0 0 4px; font-size: 0.95rem; font-weight: 800; }
+.bk-pv .bk-when { margin: 0 0 10px; font-size: 0.8rem; color: var(--muted); }
+.bk-cmp { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.bk-cmp th, .bk-cmp td { padding: 6px 0; text-align: right; border-top: 1px solid var(--line); }
+.bk-cmp th:first-child, .bk-cmp td:first-child { text-align: left; color: var(--muted); font-weight: 500; }
+.bk-cmp thead th { border-top: 0; font-size: 0.74rem; font-weight: 700; color: var(--faint); }
+.bk-cmp td.chg { color: var(--gold); font-weight: 700; }
+.bk-list { margin: 10px 0 0; padding-left: 18px; font-size: 0.8rem; line-height: 1.6; color: var(--muted); }
+.bk-list:empty { display: none; }
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>
@@ -3858,9 +3872,17 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   <h2 id="bk-h">기록 백업</h2>
   <p class="bk-note">이 브라우저에 저장된 할 일, 메모, D-day, 퀴즈, 공부, 운동 기록을 파일 하나로 내려받아요. 투두이스트 토큰과 캘린더 주소·비밀번호는 넣지 않아요.</p>
   <ul class="bk-sum" id="bk-sum"></ul>
+  <div class="bk-pv" id="bk-pv" hidden>
+    <h3>가져올 백업 미리보기</h3>
+    <p class="bk-when" id="bk-when"></p>
+    <table class="bk-cmp"><thead><tr><th>항목</th><th>지금</th><th>백업</th></tr></thead><tbody id="bk-cmp"></tbody></table>
+    <ul class="bk-list" id="bk-list"></ul>
+  </div>
   <p class="bk-msg" id="bk-msg" role="status" aria-live="polite"></p>
+  <input type="file" id="bk-file" accept=".json,application/json" hidden>
   <div class="bk-btns">
     <button type="button" class="bk-main" id="bk-export">내보내기</button>
+    <button type="button" id="bk-import">가져오기</button>
     <button type="button" id="bk-close">닫기</button>
   </div>
 </dialog>
@@ -3977,9 +3999,84 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 
   $("sb-bk").addEventListener("click", function () {
     showSummary(collect()); say("");
+    var pv = $("bk-pv"); if (pv) pv.hidden = true;
+    sumEl.hidden = false;
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
   });
   $("bk-close").addEventListener("click", function () { if (dlg.close) dlg.close(); else dlg.removeAttribute("open"); });
+})();
+</script>
+<script>
+/* ── 기록 백업: 가져오기 1단계 = 검사와 미리보기 (2026-12-20 추가) ──
+   - 백업 파일을 골라 읽고, 형식과 내용을 검사한 뒤, 지금 기록과 나란히 보여 준다.
+   - 이 단계에서는 localStorage를 전혀 바꾸지 않는다. (실제 복원은 다음 단계 C)
+   - 검사 규칙은 내보내기와 같은 것(window.__dashBackup.check)을 쓴다. */
+(function () {
+  var B = window.__dashBackup;
+  var $ = function (id) { return document.getElementById(id); };
+  if (!B || !$("bk-import") || !$("bk-file")) return;
+  var MAX_BYTES = 5 * 1024 * 1024;  /* 5MB보다 큰 파일은 백업이 아닐 가능성이 높음 */
+  var KNOWN = ["startpage-todos", "startpage-memo", "startpage-ddays", "startpage-dd-progress", "startpage-ddays-todoist",
+    "startpage-quiz", "startpage-study-progress", "startpage-study-exams", "startpage-study-linked", "startpage-study-links",
+    "startpage-study-memo", "startpage-study-goal", "startpage-study-pick", "startpage-study-exam-pick", "startpage-workout"];
+  var msgEl = $("bk-msg"), pv = $("bk-pv");
+  function say(text, kind) { msgEl.textContent = text; msgEl.className = "bk-msg" + (kind ? " " + kind : ""); }
+  function li(text) { var e = document.createElement("li"); e.textContent = text; return e; }
+
+  /* 검사를 통과한 백업 (다음 단계 C에서 복원할 때 씀) */
+  B.pending = null;
+
+  function showPreview(b) {
+    var cur = B.collect();
+    var when = new Date(b.createdAt);
+    $("bk-when").textContent = "만든 날짜: " + when.toLocaleString("ko-KR") + " · 형식 버전 " + b.format;
+    var nowRows = B.summary(cur), bakRows = B.summary(b.data), tb = $("bk-cmp");
+    tb.innerHTML = "";
+    nowRows.forEach(function (r, i) {
+      var tr = document.createElement("tr");
+      [r[0], r[1], bakRows[i][1]].forEach(function (v, j) {
+        var td = document.createElement("td"); td.textContent = v;
+        if (j === 2 && v !== r[1]) td.className = "chg";
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    var list = $("bk-list"); list.innerHTML = "";
+    var keys = Object.keys(b.data);
+    var unknown = keys.filter(function (k) { return KNOWN.indexOf(k) === -1; });
+    var keep = Object.keys(cur).filter(function (k) { return keys.indexOf(k) === -1; });
+    list.appendChild(li("백업에 든 저장 이름 " + keys.length + "개"));
+    if (unknown.length) list.appendChild(li("지금 코드가 모르는 이름 " + unknown.length + "개: " + unknown.join(", ")));
+    if (keep.length) list.appendChild(li("백업에 없어서 그대로 둘 이름 " + keep.length + "개: " + keep.join(", ")));
+    list.appendChild(li("투두이스트 토큰과 캘린더 연결은 바뀌지 않아요."));
+    pv.hidden = false;
+    $("bk-sum").hidden = true;  /* 표 안에 '지금' 칸이 있으니 위 요약은 잠시 숨김 */
+  }
+
+  function fail(text) { B.pending = null; pv.hidden = true; $("bk-sum").hidden = false; say("가져올 수 없어요: " + text + " 지금 기록은 그대로예요.", "bad"); }
+
+  $("bk-import").addEventListener("click", function () { $("bk-file").value = ""; $("bk-file").click(); });
+  $("bk-file").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    if (f.size > MAX_BYTES) return fail("파일이 너무 커요(5MB 초과).");
+    var reader = new FileReader();
+    reader.onerror = function () { fail("파일을 읽지 못했어요."); };
+    reader.onload = function () {
+      var text = String(reader.result || "").replace(/^\uFEFF/, "");  /* 메모장 저장 시 붙는 BOM 제거 */
+      var b = B.parse(text);
+      if (b === undefined) return fail("JSON 파일이 아니거나 내용이 깨져 있어요.");
+      var r = B.check(b);
+      if (r.problems.length) return fail(r.problems.slice(0, 3).join(" ") + (r.problems.length > 3 ? " 외 " + (r.problems.length - 3) + "건." : ""));
+      /* 가져올 때는 깨진 JSON 기록도 막는다: 넣으면 그 화면이 빈 것처럼 보일 수 있어서 */
+      if (r.warnings.length) return fail(r.warnings.join(" "));
+      if (!Object.keys(b.data).length) return fail("백업에 기록이 하나도 없어요.");
+      B.pending = b;
+      showPreview(b);
+      say("검사를 통과했어요. 아직 기록은 바꾸지 않았어요. 복원 기능은 다음 단계에서 추가돼요.", "ok");
+    };
+    reader.readAsText(f);
+  });
 })();
 </script>
 </body>
