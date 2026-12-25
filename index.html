@@ -1812,6 +1812,9 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
 .wk-e.past { opacity: .7; }
 .wk-e.more { display: grid; place-content: center; padding: 0; font-size: 0.76rem; font-weight: 800; border: 1px solid var(--line-strong); background: #1c1c1c; }
 .wk-add { margin-left: 0; }
+/* 좌우로 밀어 주 넘기기: 위아래 스크롤은 브라우저가, 좌우 밀기는 코드가 맡음 */
+#wk-hd, #wk-ad, #wk-sc { touch-action: pan-y; }
+.wk.swipe :is(#wk-hd, #wk-ad, #wk-bd) { transform: translateX(var(--wdx, 0px)); opacity: .75; }
 .wk-c.on { cursor: pointer; }
 .wk-new { position: absolute; left: 2px; right: 4px; z-index: 1; border: 1.5px dashed #fff; border-radius: 6px; background: rgba(255, 255, 255, .06); pointer-events: none; }
 .wk-dlg h2 { overflow-wrap: anywhere; }
@@ -3458,8 +3461,37 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
   }
   $("wk-m").addEventListener("click", function () { if (week) setWeek(false); });
   $("wk-w").addEventListener("click", function () { if (!week) { wkMoved = false; setWeek(true); } });
-  $("wk-prev").addEventListener("click", function () { wkS -= 7; render(); });
-  $("wk-nextw").addEventListener("click", function () { wkS += 7; render(); });
+  function moveWeek(n) { wkS += 7 * n; render(); }
+  $("wk-prev").addEventListener("click", function () { moveWeek(-1); });
+  $("wk-nextw").addEventListener("click", function () { moveWeek(1); });
+  /* 손가락·S펜으로 왼쪽으로 밀면 다음 주, 오른쪽으로 밀면 이전 주 (마우스는 ‹ › 버튼) */
+  var sw = null, swEnd = 0;
+  function swStop() { sw = null; $("wk").classList.remove("swipe"); }
+  $("wk").addEventListener("pointerdown", function (e) {
+    swStop();
+    if (e.pointerType !== "mouse" && e.isPrimary && e.target.closest("#wk-hd, #wk-ad, #wk-sc")) sw = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
+  });
+  $("wk").addEventListener("pointermove", function (e) {
+    if (!sw || e.pointerId !== sw.id) return;
+    var dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (!sw.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) { swStop(); return; }   // 위아래로 움직이면 스크롤
+      if (Math.abs(dx) < 16) return;
+      sw.on = true; $("wk").setPointerCapture(e.pointerId); $("wk").classList.add("swipe");
+    }
+    $("wk").style.setProperty("--wdx", Math.max(-60, Math.min(60, dx * .4)) + "px");
+  });
+  $("wk").addEventListener("pointerup", function (e) {
+    if (!sw || e.pointerId !== sw.id) return;
+    var on = sw.on, dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    swStop();
+    if (!on) return;
+    swEnd = Date.now();
+    if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy) * 1.5) moveWeek(dx < 0 ? 1 : -1);
+  });
+  $("wk").addEventListener("pointercancel", swStop);
+  /* 밀고 난 손가락 아래의 일정이 눌리지 않게 */
+  $("wk").addEventListener("click", function (e) { if (Date.now() - swEnd < 350) { swEnd = 0; e.stopPropagation(); e.preventDefault(); } }, true);
   $("wk-today").addEventListener("click", function () { wkS = weekStart(today()); sel = today(); wkMoved = false; render(); });
   $("wk").addEventListener("click", function (e) {
     var b = e.target.closest("[data-ymd]"), c = e.target.classList.contains("wk-c") ? e.target : null;
