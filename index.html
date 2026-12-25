@@ -3989,12 +3989,12 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
         /* 마우스·펜: 올리면 열림 */
         c.addEventListener("pointerenter", function (e) { if (e.pointerType === "touch") return; clearTimeout(t2); t2 = setTimeout(function () { open(c, x, n, k, L); }, 220); });
         c.addEventListener("pointerleave", function (e) { if (e.pointerType === "touch") return; clearTimeout(t2); later(120); });
-        /* 손가락: 0.45초 누르고 있으면 열림. 짧게 누르면 지금처럼 완료/계획 전환, 10px 넘게 움직이면 스크롤로 본다 */
+        /* 손가락: 0.35초 누르고 있으면 열림. 짧게 누르면 지금처럼 완료/계획 전환, 10px 넘게 움직이면 스크롤로 본다 */
         var px = 0, py = 0, touch = false;
         c.addEventListener("pointerdown", function (e) {
           held = false; touch = e.pointerType === "touch"; clearTimeout(ht); if (!touch) return;
           px = e.clientX; py = e.clientY;
-          ht = setTimeout(function () { if (!c.isConnected) return; held = true; open(c, x, n, k, L); }, 450);
+          ht = setTimeout(function () { if (!c.isConnected) return; held = true; open(c, x, n, k, L); }, 350);
         });
         c.addEventListener("pointermove", function (e) { if (touch && Math.abs(e.clientX - px) + Math.abs(e.clientY - py) > 10) clearTimeout(ht); });
         ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) { c.addEventListener(ev, function () { clearTimeout(ht); }); });
