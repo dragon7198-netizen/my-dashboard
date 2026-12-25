@@ -1622,6 +1622,13 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
 .view { padding-top: 22px; }
 .view-head { min-height: 68px; }
 @media (min-width: 1100px) { .wo-grid { height: calc(100vh - 124px); } }
+/* 검색창: 브라우저가 자동으로 채운 글자에 칠하는 네모난 배경을 없애고, 고른 표시도 둥근 모양에 맞춤 */
+.search input[type="text"] { border-radius: 999px; }
+.search input[type="text"]:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink); caret-color: var(--ink);
+  -webkit-background-clip: text; background-clip: text;
+}
+.search select:focus-visible { outline: none; color: var(--ink); text-decoration: underline; text-underline-offset: 5px; }
 /* 손가락으로 쓰는 기기: 마우스용 효과(카드 떠오르기, 메뉴 흰 배경)가 누른 뒤에 남지 않게 끔 */
 @media (hover: none) {
   html:not(.wall) .view .card:hover, html:not(.wall) .row > .card:is(.todo, .quiz, .wx):hover {
