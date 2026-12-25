@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1642,6 +1642,21 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   .sb-item.on:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 }
 </style>
+<style>
+/* ── 전체 화면에서 카메라 자리까지 배경을 칠함 (2026-12-25) ──
+   viewport-fit=cover 로 화면 끝까지 그리고, 내용은 env(safe-area-inset-*) 만큼 안쪽에 둔다. 카메라 자리가 없는 기기에서는 모두 0이다. */
+:root {
+  --sa-t: env(safe-area-inset-top, 0px); --sa-r: env(safe-area-inset-right, 0px);
+  --sa-b: env(safe-area-inset-bottom, 0px); --sa-l: env(safe-area-inset-left, 0px);
+}
+html:not(.wall) body { padding: var(--sa-t) var(--sa-r) var(--sa-b) calc(var(--rail) + var(--sa-l)); }
+.sb { width: calc(var(--rail) + var(--sa-l)); padding: calc(22px + var(--sa-t)) 12px calc(22px + var(--sa-b)) calc(12px + var(--sa-l)); }
+html.sb-open .sb { width: calc(220px + var(--sa-l)); }
+@media (min-width: 900px) {
+  html:not(.wall) .wrap { min-height: calc(100vh - var(--sa-t) - var(--sa-b)); min-height: calc(100dvh - var(--sa-t) - var(--sa-b)); }
+}
+@media (min-width: 1100px) { .st-grid, .wo-grid { height: calc(100vh - 124px - var(--sa-t) - var(--sa-b)); } }
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>
@@ -2028,6 +2043,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
    - seen: 이 화면이 마지막으로 읽거나 쓴 저장 내용
    - merge(base, mine, theirs): 세 가지를 비교해 합친 글자를 돌려준다. base가 null이면 처음 만난 것이라 모두 남긴다
    - single: 값 하나뿐인 설정이면 true. 다른 창과 겹치면 방금 고른 것을 저장한다
+   - raw: JSON이 아닌 글자 그대로 저장하는 기록이면 true
    - reload(): 저장된 내용을 다시 읽어 화면을 새로 그린다 */
 (function () {
   var stores = {};
@@ -2051,10 +2067,13 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
         if (stopped()) return;
         try {
           var now = get(key), v = text, ok = known(key, now);
-          if (!o.single && now !== seen && now !== null && s.valid(now)) v = o.merge(ok && seen !== null && s.valid(seen) ? seen : null, text, now);
-          localStorage.setItem(key, v); seen = v; unsaved = false;
+          if (!o.single && now !== seen && now !== null && s.valid(now)) v = o.merge(ok && seen !== null && s.valid(seen) ? seen : null, now, text);   // 겹치면 방금 고친 text 쪽을 따른다
+          if (text === now && !unsaved) { seen = now; return; }        // 바뀐 것이 없음
+          localStorage.setItem(key, v); unsaved = false;
           if (ok) mark(key, v);
-          if (v !== text) o.reload();
+          if (v === text) seen = v;
+          else if (busy()) { seen = text; s.refresh(); }               // 고치는 중이면 화면은 두고, 다음 저장 때 text를 기준으로 다시 합친다
+          else { seen = v; o.reload(); }
         } catch (e) { unsaved = true; }   // 저장 공간이 꽉 찬 경우 등: 화면에만 있는 기록을 새로 그려 없애지 않는다
         if (window.__dashSyncSoon) window.__dashSyncSoon();
       },
@@ -2070,7 +2089,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
         if (busy()) { later = setTimeout(s.refresh, 1500); return; }
         seen = get(key); o.reload();
       },
-      valid: function (t) { try { return o.check(JSON.parse(t)); } catch (e) { return false; } }
+      valid: function (t) { if (o.raw) return true; try { return o.check(JSON.parse(t)); } catch (e) { return false; } }
     };
     stores[key] = s;
     return s;
@@ -2081,7 +2100,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
 
   /* 목록 합치기: 항목마다 이름표(id)를 정해 하나씩 비교한다.
      base에 있었는데 한쪽에서 없어지고 다른 쪽이 그대로면 지운 것이다. 다른 쪽이 고쳤으면 고친 것을 남긴다.
-     both(mine, theirs): 같은 항목을 양쪽에서 다르게 고쳤을 때 남길 항목들 */
+     both(mine, theirs, base): 같은 항목을 양쪽에서 다르게 고쳤을 때 남길 항목들 */
   function list(id, both, same) {
     return function (base, mine, theirs) {
       function index(t) {
@@ -2095,7 +2114,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
         if (!m) { if (!b || J(b) !== J(t)) out.push(t); return; }
         if (J(m) === J(t) || (b && J(b) === J(m))) out.push(t);
         else if (b && J(b) === J(t)) out.push(m);
-        else out = out.concat(both(m, t));
+        else out = out.concat(both(m, t, b));
       });
       M.forEach(function (m, k) {
         var b = B.get(k);
@@ -2107,7 +2126,35 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     };
   }
   function items(v) { return Array.isArray(v) && v.every(function (x) { return !!x && typeof x === "object"; }); }
-  window.__dashStore = { add: store, all: all, mark: mark, items: items, list: list, theirs: function (base, mine, theirs) { return theirs; } };
+  /* 값 하나를 세 가지로 비교한다. 한쪽만 바뀌었으면 바뀐 쪽, 둘 다 바뀌었으면 clash(mine, theirs)
+     (없는 값은 undefined. 지운 것도 바뀐 것으로 친다) */
+  function pick(b, m, t, clash) {
+    var J = JSON.stringify;
+    if (J(m) === J(t) || J(m) === J(b)) return t;
+    if (J(t) === J(b)) return m;
+    if (m === undefined) return t;
+    if (t === undefined) return m;
+    return clash ? clash(m, t, b) : t;
+  }
+  /* 이름표가 붙은 묶음(객체)을 칸마다 pick 으로 합친다 */
+  function map(b, m, t, clash) {
+    b = b || {}; m = m || {}; t = t || {};
+    var out = {};
+    Object.keys(Object.assign({}, t, m)).forEach(function (k) {
+      var v = pick(b[k], m[k], t[k], clash); if (v !== undefined) out[k] = v;
+    });
+    return out;
+  }
+  /* 입력 중인지: box 안의 칸에 커서가 있고 ms 안에 만졌으면 true */
+  function typing(box, ms) {
+    var at = 0;
+    ["focusin", "input", "pointerdown", "keydown"].forEach(function (n) { box.addEventListener(n, function () { at = Date.now(); }, true); });
+    return function (open) {
+      var a = document.activeElement;
+      return Date.now() - at < ms && !!(open || (document.hasFocus() && a && box.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !/^(checkbox|button)$/.test(a.type)));
+    };
+  }
+  window.__dashStore = { pick: pick, map: map, typing: typing, add: store, all: all, mark: mark, items: items, list: list, theirs: function (base, mine, theirs) { return theirs; } };
 })();
 </script>
 <script>
@@ -2642,7 +2689,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   memo.addEventListener("input", function () {
     clearTimeout(memoTimer);
     memoTimer = setTimeout(function () {
-      try { if (window.__dashMemoSave) window.__dashMemoSave(); else localStorage.setItem(MKEY, memo.value); $("memo-saved").textContent = "저장됨"; } catch (e) { $("memo-saved").textContent = "저장 실패"; }
+      try { if (window.__dashText && window.__dashText[MKEY]) window.__dashText[MKEY](); else localStorage.setItem(MKEY, memo.value); $("memo-saved").textContent = "저장됨"; } catch (e) { $("memo-saved").textContent = "저장 실패"; }
       setTimeout(function () { $("memo-saved").textContent = ""; }, 1500);
     }, 400);
   });
@@ -3110,7 +3157,8 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   if (!document.getElementById("view-study")) return;
   var $ = function (id) { return document.getElementById(id); };
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
-  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var DS = window.__dashStore, stores = {};   // 저장은 저장 도우미를 거친다 (다른 창·다른 기기의 기록을 덮지 않게)
+  function save(k, v) { stores[k].save(JSON.stringify(v)); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   // 서울 기준 오늘 날짜(YYYY-MM-DD)
   function todayYmd() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
@@ -3128,6 +3176,31 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   // 정렬: 진행 중(최근에 고친 순) → 시작 전 → 완료(먼저 끝낸 순). 위 큰 숫자는 고른 과목(없으면 맨 위 과목) 하나만
   var PICK = "startpage-study-pick", prSel = null;
   (function () { var n = localStorage.getItem(PICK); subj.forEach(function (s) { if (s.n === n) prSel = s; }); })();
+  var drawing = false, prBusy = DS.typing($("st-subj"), 60000);
+  stores[PR] = DS.add(PR, {
+    check: DS.items, busy: prBusy,
+    merge: DS.list(function (s) { return s.n; }, function (m, t, b) {   // 같은 과목: 들은 차시와 전체 차시를 따로 비교. 같은 칸을 둘 다 고쳤으면 큰 쪽
+      b = b || {};
+      var o = Object.assign({}, m, t), big = function (x, y) { return Math.max(x, y); }, d = DS.pick(b.d, m.d, t.d, big), all = DS.pick(b.t, m.t, t.t, big);
+      o.d = d; o.t = Math.max(all, d); o.u = Math.max(m.u || 0, t.u || 0);
+      if (o.d >= o.t) o.c = t.c || m.c || o.u; else delete o.c;
+      return [o];
+    }),
+    reload: function () {
+      /* 숫자를 적다 만 칸이 있으면 과목 이름으로 기억했다가, 새로 그린 뒤 같은 과목에 넣는다 */
+      var a = document.activeElement, half = null, n = prSel && prSel.n;
+      if (a && $("st-subj").contains(a) && a.getAttribute("data-f") && a.value !== a.defaultValue && subj[+a.getAttribute("data-i")])
+        half = { n: subj[+a.getAttribute("data-i")].n, f: a.getAttribute("data-f"), v: a.value };
+      subj = load(PR, []); prSel = null;
+      subj.forEach(function (s) { if (s.n === n) prSel = s; });
+      drawing = true; try { renderProg(); } finally { drawing = false; }
+      if (half) subj.some(function (s) { if (s.n !== half.n) return false; setNum(s, half.f, half.v); return true; });
+    }
+  });
+  function setNum(s, f, v) {
+    if (f === "t") { s.t = clamp(v, 1, 999); s.d = Math.min(s.d, s.t); } else s.d = clamp(v, 0, s.t);
+    touch(s); save(PR, subj); renderProg();
+  }
   function stateOf(s) { return s.d >= s.t ? 2 : s.d > 0 ? 0 : 1; }
   function sorted() {
     return subj.map(function (s, i) { return { s: s, i: i }; }).sort(function (a, b) {
@@ -3181,10 +3254,8 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     var li = t.closest("li[data-pick]"); if (li) { prSel = subj[+li.getAttribute("data-pick")]; renderProg(); }
   });
   $("st-subj").addEventListener("change", function (e) {
-    var t = e.target, i = t.getAttribute("data-i"), f = t.getAttribute("data-f"); if (i == null) return;
-    var s = subj[+i];
-    if (f === "t") { s.t = clamp(t.value, 1, 999); s.d = Math.min(s.d, s.t); } else s.d = clamp(t.value, 0, s.t);
-    touch(s); save(PR, subj); renderProg();
+    var t = e.target, i = t.getAttribute("data-i"), f = t.getAttribute("data-f"); if (i == null || drawing) return;
+    setNum(subj[+i], f, t.value);
   });
   $("st-prform").addEventListener("submit", function (e) {
     e.preventDefault(); var n = $("st-pr-n").value.trim(), t = clamp($("st-pr-t").value, 0, 999);
@@ -3200,7 +3271,24 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   var exams = load(EX, []), linked = load(LKD, []), pend = {}, exEdit = null, lastSig = "";
   function key(n, d) { return String(n).slice(0, 20) + "|" + d; }
   function mineMap() { var m = {}; (window.__ddays || []).forEach(function (y) { m[y.name + "|" + y.date] = y; }); return m; }
-  function saveAll() { save(EX, exams); save(LKD, linked); }
+  /* s(보내는 중 표시)는 이 화면에서만 쓰는 값이라 저장하지 않는다 */
+  function saveAll() { save(EX, exams.map(function (x) { return { id: x.id, n: x.n, d: x.d }; })); save(LKD, linked); }
+  var exTyping = DS.typing($("st-exams"), 60000), exBusy = function () { return exTyping(!!exEdit); };
+  stores[EX] = DS.add(EX, {
+    check: DS.items, busy: exBusy,
+    merge: DS.list(function (x) { return x.id; }, function (m, t) { return [t, Object.assign({}, m, { id: m.id + "b" })]; },
+      function (m, t) { return m.n === t.n && m.d === t.d; }),
+    reload: function () {
+      var s = {}; exams.forEach(function (x) { if (x.s) s[x.id] = x.s; });
+      exams = load(EX, []); exams.forEach(function (x) { if (s[x.id]) x.s = s[x.id]; });
+      exEdit = null; renderExams();
+    }
+  });
+  stores[LKD] = DS.add(LKD, {
+    check: function (v) { return Array.isArray(v) && v.every(function (x) { return typeof x === "string"; }); }, busy: exBusy,
+    merge: DS.list(function (x) { return x; }, function (m, t) { return [t]; }),
+    reload: function () { linked = load(LKD, []); exEdit = null; renderExams(); }
+  });
   function link(k) { if (linked.indexOf(k) < 0) linked.push(k); }
   function unlink(k) { linked = linked.filter(function (x) { return x !== k; }); }
   function pending(k) { return pend[k] && Date.now() - pend[k].t < 8000 ? pend[k].txt : ""; }
@@ -3330,16 +3418,21 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   memo.value = localStorage.getItem(MK) || "";
   memo.addEventListener("input", function () {
     clearTimeout(mt); $("st-memo-s").textContent = "저장 중…";
-    mt = setTimeout(function () { try { localStorage.setItem(MK, memo.value); } catch (e) {} $("st-memo-s").textContent = "저장됨"; }, 400);
+    mt = setTimeout(function () { try { if (window.__dashText && window.__dashText[MK]) window.__dashText[MK](); else localStorage.setItem(MK, memo.value); } catch (e) {} $("st-memo-s").textContent = "저장됨"; }, 400);
   });
 
   /* 4. 공부 사이트 바로가기 (편집으로 추가·삭제) */
-  var LK = "startpage-study-links", links = load(LK, [
+  var LK = "startpage-study-links", LINKS0 = [
     { n: "트리니티", u: "https://uportal.catholic.ac.kr/sso/jsp/sso/ip/login_form.jsp" },
     { n: "UpToDate", u: "https://www.uptodate.com/" },
     { n: "PubMed", u: "https://pubmed.ncbi.nlm.nih.gov/" },
     { n: "국시원", u: "https://www.kuksiwon.or.kr/" }
-  ]), editing = false;
+  ], links = load(LK, LINKS0.slice()), editing = false;
+  stores[LK] = DS.add(LK, {
+    check: DS.items,
+    merge: DS.list(function (x) { return x.n + "|" + x.u; }, function (m, t) { return [t]; }),
+    reload: function () { links = load(LK, LINKS0.slice()); renderLinks(); }
+  });
   function renderLinks() {
     var ul = $("st-links");
     ul.classList.toggle("editing", editing);
@@ -3362,6 +3455,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
 
   /* 5. 공부 목표 (제목 옆) */
   var GK = "startpage-study-goal";
+  stores[GK] = DS.add(GK, { raw: true, single: true, merge: function (b, m, t) { return t || m; }, busy: DS.typing($("st-goalform"), 180000), reload: function () { renderGoal(); } });
   function renderGoal() { var g = localStorage.getItem(GK) || ""; $("st-goal-t").textContent = g || "공부 목표를 적어 보세요"; $("st-goal").classList.toggle("empty", !g); }
   function closeGoal() { $("st-goalform").hidden = true; $("st-goal").hidden = false; }
   $("st-goal").addEventListener("click", function () {
@@ -3369,7 +3463,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     $("st-goal-in").value = localStorage.getItem(GK) || ""; $("st-goal-in").focus();
   });
   $("st-goalform").addEventListener("submit", function (e) {
-    e.preventDefault(); try { localStorage.setItem(GK, $("st-goal-in").value.trim()); } catch (x) {} renderGoal(); closeGoal();
+    e.preventDefault(); stores[GK].save($("st-goal-in").value.trim()); renderGoal(); closeGoal();
   });
   $("st-goal-in").addEventListener("keydown", function (e) { if (e.key === "Escape") closeGoal(); });
   renderGoal();
@@ -3400,12 +3494,58 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   if (!$("view-workout")) return;
   var DW = ["월", "화", "수", "목", "금", "토", "일"];
   var D;
-  try { D = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { D = {}; }
-  D.goal = D.goal || ""; D.logs = D.logs || {}; D.marks = D.marks || {}; D.weight = D.weight || [];
-  if (!Array.isArray(D.routine) || D.routine.length !== 7) D.routine = ["", "", "", "", "", "", ""];
-  /* 루틴 한 칸 = { run: 런닝, wt: 웨이트, txt: 세부 내용 } (예전 글자만 있던 칸도 그대로 살림) */
-  D.routine = D.routine.map(function (r) { return typeof r === "string" ? (/휴식/.test(r) ? { run: false, wt: false, soc: false, etc: false, txt: r } : { run: false, wt: !!r, soc: false, etc: false, txt: r }) : { run: !!r.run, wt: !!r.wt, soc: !!r.soc, etc: !!r.etc, txt: r.txt || "" }; });
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
+  /* 저장된 글자 → 화면이 쓰는 모양. 빠진 칸을 채우고 예전 모양을 새 모양으로 바꾼다 (합칠 때도 셋 다 이 모양으로 맞춘 뒤 비교) */
+  function shape(text) {
+    var o; try { o = JSON.parse(text) || {}; } catch (e) { o = {}; }
+    o.goal = o.goal || ""; o.logs = o.logs || {}; o.marks = o.marks || {}; o.weight = o.weight || [];
+    if (!Array.isArray(o.routine) || o.routine.length !== 7) o.routine = ["", "", "", "", "", "", ""];
+    /* 루틴 한 칸 = { run: 런닝, wt: 웨이트, txt: 세부 내용 } (예전 글자만 있던 칸도 그대로 살림) */
+    o.routine = o.routine.map(function (r) { return typeof r === "string" ? (/휴식/.test(r) ? { run: false, wt: false, soc: false, etc: false, txt: r } : { run: false, wt: !!r, soc: false, etc: false, txt: r }) : { run: !!r.run, wt: !!r.wt, soc: !!r.soc, etc: !!r.etc, txt: r.txt || "" }; });
+    /* 루틴 항목: done=false 는 '계획', true 는 '완료'. 예전 기록(값 없음)은 완료로 봄 */
+    Object.keys(o.logs).forEach(function (k) { o.logs[k].forEach(function (x) { if (x.done === undefined) x.done = true; }); });
+    o.parts = o.parts || {}; o.bestMan = o.bestMan || {}; o.bestHide = o.bestHide || {}; o.bestOrder = o.bestOrder || [];
+    return o;
+  }
+  D = shape(localStorage.getItem(KEY));
+  /* 합치기: 날짜·종목·요일마다 따로 비교한다. 같은 날을 양쪽에서 고쳤으면 그날의 기록을 하나씩 비교한다 */
+  var DS = window.__dashStore;
+  function newKey() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }   // 새 기록의 이름표(k). 예전 기록은 내용으로 구분한다
+  var mergeDay = DS.list(function (x) { if (x.k) return "k:" + x.k; var c = Object.assign({}, x); delete c.done; return JSON.stringify(c, Object.keys(c).sort()); },
+    function (m, t, b) {
+      if (!b && !m.k) return [Object.assign({}, t, { done: m.done !== false || t.done !== false })];
+      var clash = false, o = DS.map(b, m, t, function (x, y) { if (typeof y !== "boolean") clash = true; return y; });
+      return clash ? [t, Object.assign({}, m, { k: (m.k || newKey()) + "b" })] : [o];   // 같은 칸을 다르게 고쳤으면 둘 다 남긴다
+    });
+  function mergeAll(base, mine, theirs) {
+    var none = base === null, b = none ? {} : shape(base), m = shape(mine), t = shape(theirs), J = JSON.stringify, out = {};
+    Object.keys(Object.assign({}, t, m)).forEach(function (k) { var v = DS.pick(b[k], m[k], t[k]); if (v !== undefined) out[k] = v; });   // 아래에 없는 칸의 기본 규칙
+    if (none) ["bestOrder", "secOrder"].forEach(function (k) { if (m[k] && m[k].length && !(t[k] && t[k].length)) out[k] = m[k]; });
+    out.goal = none ? t.goal || m.goal : DS.pick(b.goal, m.goal, t.goal);
+    out.logs = {};
+    Object.keys(Object.assign({}, t.logs, m.logs)).forEach(function (k) {
+      var B = none ? null : J((b.logs || {})[k] || []), M = J(m.logs[k] || []), T = J(t.logs[k] || []);
+      var v = M === B || M === T ? T : T === B ? M : mergeDay(B, M, T);
+      if (v !== "[]") out.logs[k] = JSON.parse(v);
+    });
+    ["marks", "parts", "wtAt", "bestHide"].forEach(function (k) { if (m[k] || t[k]) out[k] = DS.map(b[k], m[k], t[k]); });
+    out.bestMan = DS.map(b.bestMan, m.bestMan, t.bestMan, function (x, y) { return x.d > y.d ? x : y; });
+    function byDay(L) { var o = {}; (L || []).forEach(function (x) { o[x.d] = x; }); return o; }
+    var w = DS.map(byDay(b.weight), byDay(m.weight), byDay(t.weight), function (x, y) { return Object.assign({}, x, y); });
+    out.weight = Object.keys(w).sort().map(function (k) { return w[k]; });
+    out.routine = t.routine.map(function (r, i) {
+      if (none) return { run: r.run || m.routine[i].run, wt: r.wt || m.routine[i].wt, soc: r.soc || m.routine[i].soc, etc: r.etc || m.routine[i].etc, txt: r.txt || m.routine[i].txt };
+      return DS.map(b.routine[i], m.routine[i], r);
+    });
+    return J(out);
+  }
+  var woTyping = DS.typing($("view-workout"), 180000);
+  var store = DS.add(KEY, {
+    check: function (v) { return !!v && typeof v === "object" && !Array.isArray(v); },
+    merge: mergeAll,
+    busy: function () { return woTyping(editI >= 0) || chipPop.isOpen(); },   // 고치는 중에는 화면을 새로 그리지 않는다
+    reload: function () { D = shape(localStorage.getItem(KEY)); editI = -1; chipPop.drop(); renderAll(); }
+  });
+  function save() { store.save(JSON.stringify(D)); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function key(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
   function parse(k) { var p = k.split("-"); return new Date(+p[0], p[1] - 1, +p[2]); }
@@ -3414,11 +3554,9 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   function mon(d) { return (d.getDay() + 6) % 7; } /* 월=0 … 일=6 */
   function num(v) { return Math.round(v * 10) / 10; }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-  /* 루틴 항목: done=false 는 '계획', true 는 '완료'. 예전 기록(값 없음)은 완료로 봄 */
-  Object.keys(D.logs).forEach(function (k) { D.logs[k].forEach(function (x) { if (x.done === undefined) x.done = true; }); });
   function isDone(x) { return x.done !== false; }
   function done(k) { return !!(D.marks[k] || (D.logs[k] && D.logs[k].some(isDone))); }
-  function addPlan(x) { x.done = false; (D.logs[sel] = D.logs[sel] || []).push(x); editI = -1; }
+  function addPlan(x) { x.done = false; x.k = newKey(); (D.logs[sel] = D.logs[sel] || []).push(x); editI = -1; }
   var editI = -1, focusEdit = false, focusInline = false, focusSec = null, secAnim = false, flashI = null, dragJust = false;
   var sel = today(), kind = "wt";
   function setKind(k) {
@@ -3716,7 +3854,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
       var cp = el("button", "wo-x", "+세트"); cp.type = "button"; cp.title = "마지막 세트와 같은 무게·횟수로 한 세트 더 (계획)";
       cp.setAttribute("aria-label", n + " 한 세트 더");
       cp.addEventListener("click", function () {
-        var lx = S[S.length - 1]; L.splice(L.indexOf(lx) + 1, 0, { n: n, w: lx.w, r: lx.r, done: false }); editI = -1; save(); renderAll();
+        var lx = S[S.length - 1]; L.splice(L.indexOf(lx) + 1, 0, { n: n, w: lx.w, r: lx.r, done: false, k: newKey() }); editI = -1; save(); renderAll();
       });
       var x2 = el("button", "wo-x", "삭제"); x2.type = "button"; x2.setAttribute("aria-label", n + " 종목 전체 삭제"); x2.title = "이 종목의 세트를 모두 지워요";
       x2.addEventListener("click", function () {
@@ -3776,12 +3914,13 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     return x.s ? t + "×" + x.s : t;
   }
   var chipPop = (function () {
-    var pop = el("div", "wo-cpop"), cur = null, tm = 0, dirty = false, ttl = el("small"), w = el("input"), r = el("input"), del = el("button", "wo-x", "세트 삭제");
+    var pop = el("div", "wo-cpop"), cur = null, tm = 0, t2 = 0, usedAt = 0, dirty = false, ttl = el("small"), w = el("input"), r = el("input"), del = el("button", "wo-x", "세트 삭제");
     w.type = r.type = "number"; w.step = "5"; /* 화살표·휠로 5kg씩 */ w.min = "0"; r.min = "0"; w.placeholder = "kg"; r.placeholder = "회";
     w.setAttribute("aria-label", "무게(kg)"); r.setAttribute("aria-label", "횟수"); del.type = "button";
     var row = el("div", "row"); row.appendChild(w); row.appendChild(el("span", "u", "kg")); row.appendChild(r); row.appendChild(el("span", "u", "회"));
     pop.appendChild(ttl); pop.appendChild(row); pop.appendChild(del);
     document.body.appendChild(pop);
+    ["focusin", "input", "pointerdown"].forEach(function (n) { pop.addEventListener(n, function () { usedAt = Date.now(); }); });
     function open(c, x, n, k, L) {
       clearTimeout(tm); if (cur && cur.x === x) return;
       if (cur && dirty) { dirty = false; renderAll(); return; }
@@ -3805,11 +3944,11 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     pop.addEventListener("focusout", function () { setTimeout(function () { if (!pop.contains(document.activeElement)) later(120); }, 0); });
     return {
       bind: function (c, x, n, k, L) {
-        var t2 = 0;
         c.addEventListener("mouseenter", function () { clearTimeout(t2); t2 = setTimeout(function () { open(c, x, n, k, L); }, 220); });
         c.addEventListener("mouseleave", function () { clearTimeout(t2); later(120); });
       },
-      close: close
+      close: close, isOpen: function () { return !!cur && Date.now() - usedAt < 60000; },   // 실제로 고치는 중일 때만
+      drop: function () { clearTimeout(t2); dirty = false; close(); }   // 기록을 새로 읽으면 옛 기록에 붙은 상자는 닫는다
     };
   })();
   /* 수정 칸의 종류: 목록에서 고르거나 직접 적기 */
@@ -4069,7 +4208,6 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   /* 종목별 최고 기록: 운동 기록에서 자동 계산 + '편집'으로 직접 고치기/추가/숨기기.
      직접 고친 값은 그 뒤에 더 좋은 기록이 생기면 자동 기록으로 바뀜 */
   var RUN_FAR = "런닝 최장 거리", RUN_PACE = "런닝 최고 페이스", RUN_SUM = "이번 달 런닝", bEdit = false;
-  D.parts = D.parts || {}; D.bestMan = D.bestMan || {}; D.bestHide = D.bestHide || {}; D.bestOrder = D.bestOrder || [];
   function kindOf(n) { return n === RUN_FAR ? "km" : n === RUN_PACE ? "pace" : "kg"; }
   function better(kd, a, b) { return kd === "pace" ? a < b : a > b; }
   function fmtV(kd, v) { return kd === "pace" ? paceTxt(v) + "/km" : num(v) + kd; }
@@ -4564,27 +4702,28 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
 (function () {
   var btn = document.getElementById("sb-fs");
   if (!btn || !document.documentElement.requestFullscreen || document.fullscreenEnabled === false) return;
-  if (window.matchMedia && matchMedia("(display-mode: fullscreen)").matches) return;   // 이미 전체 화면으로 열린 설치 앱: 버튼과 첫 터치 전환이 필요 없음
+  /* 처음부터 전체 화면으로 열린 설치 앱인지. 이때는 앱이 전체 화면을 끌 수 없어서, 버튼이 기기의 작업표시줄을 불러오고 다시 숨긴다. */
+  var appFull = !!window.matchMedia && matchMedia("(display-mode: fullscreen)").matches;
   var ic = document.getElementById("sb-fs-ic"), tx = document.getElementById("sb-fs-t");
   var IN = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", OUT = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5";
   function sync() {
     var on = !!document.fullscreenElement;
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-    ic.setAttribute("d", on ? OUT : IN);
-    tx.textContent = on ? "전체 화면 끄기" : "전체 화면";
+    btn.setAttribute("aria-pressed", on !== appFull ? "true" : "false");
+    ic.setAttribute("d", on !== appFull ? OUT : IN);
+    tx.textContent = on !== appFull ? "전체 화면 끄기" : "전체 화면";
   }
   btn.hidden = false;
   btn.addEventListener("click", function () {
     try {
       if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {});
+      else document.documentElement.requestFullscreen({ navigationUI: appFull ? "show" : "hide" }).catch(function () {});
     } catch (e) {}
   });
   document.addEventListener("fullscreenchange", sync);
   sync();
   /* 설치 앱(standalone)을 터치 화면에서 열면, 첫 터치 때 한 번 자동으로 전체 화면으로 들어간다.
      (브라우저는 사용자가 화면을 건드려야만 전체 화면을 허용한다.) 버튼으로 끈 뒤에는 다시 켜지 않는다. */
-  var standalone = window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches);
+  var standalone = !appFull && window.matchMedia && matchMedia("(display-mode: standalone)").matches;
   var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
   if (standalone && touch && !/[?&]wall\b/.test(location.search)) {
     var auto = function (e) {
@@ -4598,7 +4737,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
 </script>
 <dialog class="bk" id="sy" aria-labelledby="sy-h">
   <h2 id="sy-h">기록 동기화</h2>
-  <p class="bk-note">탭과 노트북에서 같은 계정으로 로그인하면 기록이 서로 맞춰져요. 지금은 홈 화면의 메모, 할 일, D-day를 맞춰요. 투두이스트·캘린더 연결 정보는 올리지 않아요.</p>
+  <p class="bk-note">탭과 노트북에서 같은 계정으로 로그인하면 기록이 서로 맞춰져요. 메모, 할 일, D-day, 공부, 운동 기록을 맞춰요. 투두이스트·캘린더 연결 정보와 퀴즈 기록은 올리지 않아요.</p>
   <form class="sy-in" id="sy-in">
     <label>이메일<input type="email" id="sy-mail" autocomplete="username" required></label>
     <label>비밀번호<input type="password" id="sy-pw" autocomplete="current-password" required></label>
@@ -4619,7 +4758,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   <p class="bk-msg" id="sy-msg" role="status" aria-live="polite" style="margin:14px 0 0"></p>
 </dialog>
 <script>
-/* ── 기록 동기화: 로그인, 메모, 할 일, D-day (2026-12-25 추가) ──
+/* ── 기록 동기화: 로그인, 메모, 할 일, D-day, 공부, 운동 (2026-12-25 추가) ──
    - 기기 안(localStorage)에 먼저 저장하고, 온라인(Supabase 표 dash_records)과 맞춘다. 인터넷이 없어도 앱은 그대로 동작한다.
    - 'base'는 마지막으로 온라인과 맞춘 내용이다. 지금 내용과 비교해 어느 쪽이 바뀌었는지 안다.
    - 양쪽이 다 바뀌었으면 덮어쓰지 않고 합친다. 온라인에 쓸 때는 번호(rev)가 그대로일 때만 써진다.
@@ -4630,10 +4769,9 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   var KEY_ = "sb_publishable_ExDuOgF7QAL4f5zZ48061Q_jwcS5N-7";   // 공개용 키
 
   var SES = "dashsync-session", STATE = "dashsync-state";   // startpage- 가 아니라서 백업 파일에 들어가지 않는다
-  var MEMO = "startpage-memo";
   var $ = function (id) { return document.getElementById(id); };
-  var btn = $("sb-sync"), dlg = $("sy"), memo = $("memo"), msgEl = $("sy-msg"), dot = $("sy-dot");
-  if (!btn || !dlg || !memo || !URL_ || !KEY_) return;   // 주소와 키를 넣기 전에는 아무 일도 하지 않는다
+  var btn = $("sb-sync"), dlg = $("sy"), msgEl = $("sy-msg"), dot = $("sy-dot");
+  if (!btn || !dlg || !URL_ || !KEY_) return;   // 주소와 키를 넣기 전에는 아무 일도 하지 않는다
 
   function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function write(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
@@ -4678,57 +4816,11 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     });
   }
 
-  /* ---------- 메모 읽고 쓰기 ----------
+  /* ---------- 메모 읽고 쓰기 (홈 메모, 공부 메모) ----------
      창을 여러 개 열면 어떤 창의 메모 칸은 옛 글일 수 있다. 그 옛 글이 새 글을 덮어쓰지 않도록,
      seen(이 창이 마지막으로 읽거나 쓴 저장 내용)과 지금 저장된 내용이 다르면 이어 붙여서 둘 다 남긴다.
      이어 붙인 앞부분은 head에 기억했다가, 메모 칸에 전체를 보여 줄 때 비운다. */
-  var dirty = false, composing = false, typedAt = 0, seen = localStorage.getItem(MEMO) || "", head = "", later = null;
-  memo.maxLength = 20000;   // 두 기기의 메모를 이어 붙이면 길어질 수 있어서
   function stopped() { return !!(window.__dashBackup && window.__dashBackup.restored); }   // 복원한 뒤 새로고침 전에는 손대지 않는다
-  function saveMemo() {
-    if (!dirty || stopped()) return;
-    var now = localStorage.getItem(MEMO) || "";
-    if (now !== seen) head = !now || memo.value.indexOf(now) !== -1 ? "" : now + line("다른 창에서 쓴 내용");
-    var v = head + memo.value;
-    localStorage.setItem(MEMO, v);
-    seen = v; dirty = false;
-    if (head) refresh();
-  }
-  window.__dashMemoSave = saveMemo;   // 원래 있던 메모 자동 저장도 이 함수를 쓴다
-  function getMemo() { saveMemo(); return localStorage.getItem(MEMO) || ""; }
-  function busy() { return document.activeElement === memo && document.hasFocus() && (composing || Date.now() - typedAt < 5000); }
-  function showMemo(v) {
-    seen = v; head = "";
-    if (memo.value === v) return;
-    var a = memo.selectionStart, b = memo.selectionEnd;
-    memo.value = v;
-    if (document.activeElement === memo) memo.setSelectionRange(Math.min(a, v.length), Math.min(b, v.length));
-  }
-  /* 저장된 내용을 메모 칸에 보여 준다. 입력 중이면 미뤘다가 다시 한다 */
-  function refresh() {
-    clearTimeout(later);
-    if (stopped()) return;
-    if (dirty || busy()) { later = setTimeout(refresh, 1500); return; }
-    showMemo(localStorage.getItem(MEMO) || "");
-  }
-  /* 그사이 사용자가 고쳤거나 입력 중이면 쓰지 않고 false. 다음 차례에 다시 비교한다 */
-  function putMemo(v, expected) {
-    if (stopped() || busy() || getMemo() !== expected) return false;
-    localStorage.setItem(MEMO, v);
-    showMemo(v);
-    return true;
-  }
-  memo.addEventListener("input", function () { dirty = true; typedAt = Date.now(); soon(2000); });
-  memo.addEventListener("compositionstart", function () { composing = true; });
-  memo.addEventListener("compositionend", function () { composing = false; });
-  memo.addEventListener("blur", function () { composing = false; refresh(); soon(300); });
-  /* 같은 브라우저의 다른 창에서 바뀌었을 때, 그리고 이 창으로 돌아왔을 때 */
-  window.addEventListener("storage", function (e) {
-    if (e.key === MEMO) refresh();
-    if (e.key === SES) paint();
-  });
-  window.addEventListener("focus", refresh);
-  window.addEventListener("pageshow", refresh);
   function line(text) {
     var d = new Date();
     return "\n\n── " + text + " (" + (d.getMonth() + 1) + "월 " + d.getDate() + "일) ──\n";
@@ -4738,21 +4830,71 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     if (!remote || local.indexOf(remote) !== -1) return local;
     return remote + line(device() + "에서 쓴 내용") + local;
   }
+  window.__dashText = {};
+  function textPart(KEY, memo) {
+    var dirty = false, composing = false, typedAt = 0, seen = localStorage.getItem(KEY) || "", head = "", later = null;
+    if (memo.maxLength > 0) memo.maxLength = 20000;   // 두 기기의 메모를 이어 붙이면 길어질 수 있어서
+    function saveMemo() {
+      if (!dirty || stopped()) return;
+      var now = localStorage.getItem(KEY) || "";
+      if (now !== seen) head = !now || memo.value.indexOf(now) !== -1 ? "" : now + line("다른 창에서 쓴 내용");
+      var v = head + memo.value;
+      localStorage.setItem(KEY, v);
+      seen = v; dirty = false;
+      if (head) refresh();
+    }
+    window.__dashText[KEY] = saveMemo;   // 원래 있던 메모 자동 저장도 이 함수를 쓴다
+    function getMemo() { saveMemo(); return localStorage.getItem(KEY) || ""; }
+    function busy() { return document.activeElement === memo && document.hasFocus() && (composing || Date.now() - typedAt < 5000); }
+    function showMemo(v) {
+      seen = v; head = "";
+      if (memo.value === v) return;
+      var a = memo.selectionStart, b = memo.selectionEnd;
+      memo.value = v;
+      if (document.activeElement === memo) memo.setSelectionRange(Math.min(a, v.length), Math.min(b, v.length));
+    }
+    /* 저장된 내용을 메모 칸에 보여 준다. 입력 중이면 미뤘다가 다시 한다 */
+    function refresh() {
+      clearTimeout(later);
+      if (stopped()) return;
+      if (dirty || busy()) { later = setTimeout(refresh, 1500); return; }
+      showMemo(localStorage.getItem(KEY) || "");
+    }
+    /* 그사이 사용자가 고쳤거나 입력 중이면 쓰지 않고 false. 다음 차례에 다시 비교한다 */
+    function putMemo(v, expected) {
+      if (stopped() || busy() || getMemo() !== expected) return false;
+      localStorage.setItem(KEY, v);
+      showMemo(v);
+      return true;
+    }
+    memo.addEventListener("input", function () { dirty = true; typedAt = Date.now(); soon(2000); });
+    memo.addEventListener("compositionstart", function () { composing = true; });
+    memo.addEventListener("compositionend", function () { composing = false; });
+    memo.addEventListener("blur", function () { composing = false; refresh(); soon(300); });
+    /* 같은 브라우저의 다른 창에서 바뀌었을 때, 그리고 이 창으로 돌아왔을 때 */
+    window.addEventListener("storage", function (e) {
+      if (e.key === KEY) refresh();
+    });
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    return {
+      key: KEY, valid: function () { return true; }, refresh: refresh,
+      get: function () { saveMemo(); return localStorage.getItem(KEY); },
+      put: function (v, expected) { return putMemo(v, expected || ""); },
+      merge: function (base, mine, theirs) { return merge(mine || "", theirs); }
+    };
+  }
+  var texts = [["startpage-memo", $("memo")], ["startpage-study-memo", $("st-memo")]].filter(function (x) { return x[1]; }).map(function (x) { return textPart(x[0], x[1]); });
+  window.addEventListener("storage", function (e) { if (e.key === SES) paint(); });
 
   /* ---------- 맞추기 ----------
      맞출 기록들: 메모와, 저장 도우미(__dashStore)에 등록된 것들. 모두 같은 모양(key, get, put, merge)이다 */
-  var memoPart = {
-    key: MEMO, valid: function () { return true; },
-    get: function () { saveMemo(); return localStorage.getItem(MEMO); },
-    put: function (v, expected) { return putMemo(v, expected || ""); },
-    merge: function (base, mine, theirs) { return merge(mine || "", theirs); }
-  };
-  function parts() { return [memoPart].concat(window.__dashStore.all()); }
+  function parts() { return texts.concat(window.__dashStore.all()); }
   function blank(v) { return v === null || v === "" || v === "[]" || v === "{}"; }
   function setBase(uid, key, value) {
     var st = read(STATE);
     if (!st || st.uid !== uid) st = { uid: uid, base: {} };
-    if (key !== MEMO && localStorage.getItem(key) === value) window.__dashStore.mark(key, value);
+    if (localStorage.getItem(key) === value) window.__dashStore.mark(key, value);
     if (st.base[key] === value && !st.out && !(st.sent && key in st.sent)) return;
     if (st.sent) delete st.sent[key];
     st.base[key] = value; if (read(SES)) delete st.out; write(STATE, st);
@@ -4806,7 +4948,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     return fetchRows(ps.map(function (p) { return p.key; })).then(function (rows) {
       return ps.reduce(function (chain, p) {
         return chain.then(function () { return syncOne(uid, p, rows[p.key], 3); }).then(function (r) { res.push(r); }, function (e) {
-          if (e.code !== "refused") throw e;
+          if (e.code === "net" || e.code === "out") throw e;
           bad = e;                                                    // 한 기록이 거절돼도 나머지는 계속 맞춘다
         });
       }, Promise.resolve());
@@ -4833,7 +4975,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     }).catch(function (e) {
       say(e.code ? e.message : "이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.", "bad");
     }).then(function () {
-      running = null; paint(); refresh();
+      running = null; paint(); texts.forEach(function (t) { t.refresh(); });
       if (again) { again = false; soon(500); }
     });
     return running;
@@ -4875,7 +5017,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   });
   /* 브라우저는 파일이 정말 저장됐는지 알려 주지 않아서, 사람이 확인한 뒤에만 시작한다 */
   function backupFirst() {
-    getMemo();
+    texts.forEach(function (t) { t.get(); });   // 아직 저장 전인 글자까지
     var B = window.__dashBackup, b;
     try { b = B.makeBackup(); } catch (x) { waiting = null; throw fail("bk", "백업을 만들지 못해서 연결을 멈췄어요. " + x.message); }
     if (!b.count) return false;   // 이 기기에 기록이 하나도 없으면 백업할 것도 없다
