@@ -1767,6 +1767,54 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
   .cv-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .view .mc-grid .d { min-height: clamp(96px, calc((100vh - 560px) / 6), 140px); }
 }
+/* ── 캘린더 주간 보기 (2026-12-25) ── 가로·세로 모두 7일. 금색은 오늘과 D-day에만, 일정 색은 구글 캘린더 색 그대로 */
+.wk-top { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.wk-next { font-size: 0.86rem; font-weight: 700; color: var(--muted); }
+.wk-next b { margin-left: 6px; font-weight: 900; color: var(--gold); }
+.wk-seg { display: flex; padding: 3px; border: 1px solid var(--line-strong); border-radius: 999px; }
+.wk-seg button { min-width: 60px; min-height: 32px; font: inherit; font-size: 0.86rem; font-weight: 800; color: var(--muted); background: transparent; border: 0; border-radius: 999px; cursor: pointer; }
+.wk-seg button[aria-pressed="true"] { background: #fff; color: var(--bg); }
+.wk { --wh: 50px; display: flex; flex-direction: column; height: calc(100vh - 144px - var(--sa-t) - var(--sa-b)); height: calc(100dvh - 144px - var(--sa-t) - var(--sa-b)); min-height: 480px; overflow: hidden; }
+.view .card.wk { padding: 14px 18px 0; }
+html:not(.wall) .view .card.wk:hover { transform: none; background-color: #131313; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04); }
+.wk[hidden], .cv-grid[hidden], .wk-next[hidden] { display: none; }
+.wk-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.wk-bar h3 { margin: 0; font-size: 1.25rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wk-bar .mc-today { margin: 0; }
+.wk-bar p { margin: 0 0 0 auto; font-size: 0.78rem; color: var(--muted); text-align: right; }
+.wk-cols { display: grid; grid-template-columns: 48px repeat(7, minmax(0, 1fr)); }
+.wk-hd button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0; font: inherit; font-size: 0.86rem; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.wk-hd button:hover { background: rgba(255, 255, 255, .05); }
+.wk-hd b { font-size: 1.2rem; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wk-hd .today { color: var(--gold); }
+.wk-hd .today b { display: grid; place-items: center; min-width: 34px; height: 34px; border-radius: 999px; background: var(--gold); color: var(--bg); }
+.wk-ad { grid-auto-rows: 27px; row-gap: 3px; min-height: 34px; padding-bottom: 7px; border-bottom: 1px solid var(--line-strong); }
+.wk-ad small { grid-column: 1; grid-row: 1; align-self: center; font-size: 0.7rem; font-weight: 700; color: var(--faint); }
+.wk-ad button { min-width: 0; margin: 0 3px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--ink); cursor: pointer; border: 0; border-left: 3px solid var(--evc, #9aa); border-radius: 5px; background: rgba(255, 255, 255, .08); background: color-mix(in srgb, var(--evc, #9aa) 22%, #161616); }
+.wk-ad button.dd { color: var(--gold); font-weight: 900; border: 1px solid rgba(200, 173, 127, .6); background: rgba(200, 173, 127, .13); }
+.wk-ad button.more { color: var(--muted); border: 0; background: transparent; }
+.wk-sc { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
+/* 스크롤 막대가 자리를 차지하는 노트북에서도 요일 칸과 시간표 칸의 폭이 같게 */
+.wk-cols.wk-hd, .wk-cols.wk-ad { padding-right: var(--wsb, 0px); }
+.wk-bd { position: relative; height: calc(var(--wh) * 24); }
+.wk-t { position: relative; }
+.wk-t small { position: absolute; right: 9px; transform: translateY(-50%); font-size: 0.72rem; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
+.wk-t small.now { right: 3px; padding: 1px 5px; border-radius: 4px; font-weight: 900; color: var(--bg); background: var(--gold); }
+.wk-c { position: relative; min-width: 0; border-left: 1px solid rgba(255, 255, 255, .07); background: repeating-linear-gradient(transparent 0 calc(var(--wh) - 1px), rgba(255, 255, 255, .07) calc(var(--wh) - 1px) var(--wh)); }
+.wk-c.today { background-color: rgba(200, 173, 127, .045); }
+.wk-c.today .wk-now { position: absolute; left: 0; right: 0; z-index: 2; border-top: 2px solid var(--gold); pointer-events: none; }
+.wk-now::before { content: ""; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+.wk-e { position: absolute; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; padding: 4px 6px; overflow: hidden; text-align: left; font: inherit; font-size: 0.82rem; font-weight: 700; line-height: 1.28; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; cursor: pointer; border: 0; border-left: 3px solid var(--evc, #9aa); border-radius: 6px; box-shadow: 0 0 0 1px #131313; background: #222; background: color-mix(in srgb, var(--evc, #9aa) 20%, #171717); }
+.wk-e span { display: block; }
+.wk-e small { display: block; font-size: 0.7rem; font-weight: 500; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wk-e.short { flex-direction: row; align-items: center; gap: 6px; padding: 0 6px; font-size: 0.74rem; }
+.wk-e.short span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wk-e.past { opacity: .7; }
+.wk-e.more { display: grid; place-content: center; padding: 0; font-size: 0.76rem; font-weight: 800; border: 1px solid var(--line-strong); background: #1c1c1c; }
+.wk button:focus-visible, .wk-seg button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+@media (min-height: 1200px) { .wk { --wh: 76px; } }
+@media (pointer: coarse) { .wk-seg button { min-width: 64px; min-height: 44px; } }
+@media (max-width: 640px) { .wk-next { display: none; } .view .card.wk { padding: 12px 8px 0; } .wk-cols { grid-template-columns: 38px repeat(7, minmax(0, 1fr)); } .wk-hd button { flex-direction: column; gap: 0; } .wk-bar { gap: 6px; } }
 </style>
 </head>
 <body>
@@ -1919,7 +1967,23 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
   <div class="view-head">
     <span class="vh-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span>
     <div><h1 class="view-title" id="cv-h">캘린더</h1><p class="vh-sub" data-today-sub></p></div>
+    <div class="wk-top">
+      <span class="wk-next" id="wk-next" hidden></span>
+      <div class="wk-seg" role="group" aria-label="캘린더 보기"><button type="button" id="wk-m" aria-pressed="true">월간</button><button type="button" id="wk-w" aria-pressed="false">주간</button></div>
+    </div>
   </div>
+  <section class="card wk" id="wk" hidden aria-labelledby="wk-title">
+    <div class="wk-bar">
+      <button type="button" class="mc-nav" id="wk-prev" aria-label="이전 주">‹</button>
+      <h3 id="wk-title"></h3>
+      <button type="button" class="mc-nav" id="wk-nextw" aria-label="다음 주">›</button>
+      <button type="button" class="mc-today" id="wk-today">오늘로</button>
+      <p id="wk-status" role="status"></p>
+    </div>
+    <div class="wk-cols wk-hd" id="wk-hd"></div>
+    <div class="wk-cols wk-ad" id="wk-ad"></div>
+    <div class="wk-sc" id="wk-sc" tabindex="0" aria-label="시간표"><div class="wk-cols wk-bd" id="wk-bd"></div></div>
+  </section>
   <div class="cv-grid">
     <section class="card" aria-labelledby="mc-title">
       <div class="mc-head">
@@ -3074,6 +3138,7 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
   var t0 = today().split("-"), y = +t0[0], m = +t0[1] - 1, sel = today();
   var cfg = {}; try { cfg = JSON.parse(localStorage.getItem(GKEY) || "{}") || {}; } catch (e) { cfg = {}; }
   var cache = {}, loading = {};
+  var week = false, wkS = 0, wkMoved = false, wkH = 0, wkTop = 0;   // 주간 보기: 켜짐, 주의 첫날(일요일) 번호, 손으로 스크롤했는지, 한 시간 높이, 맨 위 시각
 
   /* 구글 일정 → 날짜별로 정리 */
   function eventsByDate(list) {
@@ -3099,21 +3164,35 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
     return by;
   }
   function monthKey() { return y + "-" + pad(m + 1); }
-  function load() {
-    var k = monthKey();
+  /* 지금 화면에 필요한 달: 월간은 한 달, 주간은 그 주가 걸친 달(두 달일 수 있음) */
+  function needed() {
+    if (!week) return [monthKey()];
+    var a = ymdOfNum(wkS).slice(0, 7), b = ymdOfNum(wkS + 6).slice(0, 7);
+    return a === b ? [a] : [a, b];
+  }
+  function status(t) { $("gc-status").textContent = t; $("wk-status").textContent = t; }
+  function load() { needed().forEach(loadMonth); }
+  function loadMonth(k) {
     if (!cfg.url || loading[k]) return;
     if (cache[k] && Date.now() - cache[k].at < 10 * 60000) return;
     loading[k] = true;
-    var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    var last = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5), 0)).getUTCDate();
     var u = cfg.url + (cfg.url.indexOf("?") < 0 ? "?" : "&") + "key=" + encodeURIComponent(cfg.key || "") + "&from=" + k + "-01&to=" + k + "-" + pad(last);
-    $("gc-status").textContent = "구글 일정 불러오는 중…";
+    status("구글 일정 불러오는 중…");
     fetch(u).then(function (r) { return r.json(); }).then(function (d) {
       if (d.error) throw new Error(d.error);
       cache[k] = { at: Date.now(), by: eventsByDate(d.events) };
-      $("gc-status").textContent = "";
     }).catch(function (e) {
-      $("gc-status").textContent = String(e.message) === "key" ? "비밀번호가 코드에 적은 것과 달라요. '구글 연결'에서 다시 넣어 주세요." : "구글 일정을 불러오지 못했어요. 인터넷 연결이나 웹 앱 URL을 확인해 주세요.";
-    }).then(function () { loading[k] = false; render(); });
+      /* 실패하면 1분 뒤에 다시 시도 (바로 다시 부르면 끝없이 반복됨). 전에 받은 일정이 있으면 그대로 보여 줌 */
+      cache[k] = { at: Date.now() - 9 * 60000, by: (cache[k] || {}).by || {},
+        err: String(e.message) === "key" ? "비밀번호가 코드에 적은 것과 달라요. '구글 연결'에서 다시 넣어 주세요." : "구글 일정을 불러오지 못했어요. 인터넷 연결이나 웹 앱 URL을 확인해 주세요." };
+      setTimeout(function () { if (document.documentElement.classList.contains("v-calendar")) render(); }, 61000);
+    }).then(function () {
+      loading[k] = false;
+      var need = needed(), errs = need.map(function (n) { return (cache[n] || {}).err; }).filter(Boolean);
+      status(need.some(function (n) { return loading[n]; }) ? "구글 일정 불러오는 중…" : errs[0] || "");
+      render();
+    });
   }
 
   function render() {
@@ -3171,8 +3250,153 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
     if (ddEdit && ddEdit.k === "new") list.appendChild(ddRow(null, "up"));
     else if (!up.length) list.appendChild(mk("li", "msg", "다가오는 D-day가 없어요. 오른쪽 위 '+ D-day'로 넣을 수 있어요."));
     up.forEach(function (x) { list.appendChild(ddRow(x, "up")); });
+    if (week) renderWeek();
     if (document.documentElement.classList.contains("v-calendar")) load();
   }
+
+  /* ── 주간 보기 ── */
+  function weekStart(ymd) { var n = dnum(ymd); return n - (n + 4) % 7; }   // 1970-01-01이 목요일이라 +4
+  function hm(h) { var t = Math.round(h * 60); return pad(Math.floor(t / 60)) + ":" + pad(t % 60); }
+  function nowHour() { return (Date.now() + 9 * 3600000) % 86400000 / 3600000; }
+  function setWeek(on) {
+    if (on && !week) wkS = weekStart(sel.slice(0, 7) === monthKey() ? sel : monthKey() + "-01");
+    if (!on && week) {
+      var a = ymdOfNum(wkS), b = ymdOfNum(wkS + 6), td = today();
+      if (sel < a || sel > b) sel = td >= a && td <= b ? td : a;
+      y = +sel.slice(0, 4); m = +sel.slice(5, 7) - 1;
+    }
+    week = on;
+    $("wk").hidden = !on; document.querySelector("#view-calendar .cv-grid").hidden = on; $("wk-next").hidden = !on;
+    $("wk-m").setAttribute("aria-pressed", String(!on)); $("wk-w").setAttribute("aria-pressed", String(on));
+    render();
+  }
+  /* 날짜나 일정을 누르면 월간의 그날로: 거기서 자세히 보고 고칠 수 있음 */
+  function openDay(ymd) { sel = ymd; setWeek(false); }
+  function dayBtn(cls, text, ymd, label) {
+    var b = mk("button", cls, text); b.type = "button"; b.setAttribute("data-ymd", ymd); if (label) { b.setAttribute("aria-label", label); b.title = label; }
+    return b;
+  }
+  function renderWeek() {
+    var sc = $("wk-sc"), bd = $("wk-bd"), hd = $("wk-hd"), ad = $("wk-ad");
+    if (!sc.clientHeight) return;                       // 다른 화면을 보고 있을 때는 폭을 잴 수 없음
+    var td = today(), W = ["일", "월", "화", "수", "목", "금", "토"], a = ymdOfNum(wkS), z = ymdOfNum(wkS + 6), H = bd.clientHeight / 24, now = nowHour();
+    $("wk").style.setProperty("--wsb", sc.offsetWidth - sc.clientWidth + "px");
+    $("wk-title").textContent = (a.slice(0, 4) !== td.slice(0, 4) || z.slice(0, 4) !== a.slice(0, 4) ? +a.slice(0, 4) + "년 " : "") + +a.slice(5, 7) + "월 " + +a.slice(8) + "일 – " + (a.slice(0, 7) !== z.slice(0, 7) ? +z.slice(5, 7) + "월 " : "") + +z.slice(8) + "일";
+    if (!cfg.url) $("wk-status").textContent = "구글 캘린더를 연결하면 일정이 보여요. 월간 화면의 '구글 연결'을 눌러 주세요.";
+    hd.textContent = ""; ad.textContent = ""; bd.textContent = "";
+    hd.appendChild(mk("span")); ad.appendChild(mk("small", null, "종일"));
+
+    /* 1) 종일 줄: D-day, 종일 일정, 24시간 이상 이어지는 일정 */
+    var bars = [], seen = {}, timed = [[], [], [], [], [], [], []];
+    (window.__ddays || []).forEach(function (x) {
+      var c = dnum(x.date) - wkS, left = dnum(x.date) - dnum(td);
+      if (c >= 0 && c < 7) bars.push({ s: c, e: c, dd: true, t: (left === 0 ? "D-DAY " : left > 0 ? "D-" + left + " " : "") + x.name });
+    });
+    for (var i = 0; i < 7; i++) {
+      var ymd = ymdOfNum(wkS + i), day0 = (wkS + i) * 86400000 - 9 * 3600000;
+      (((cache[ymd.slice(0, 7)] || {}).by || {})[ymd] || []).forEach(function (it) {
+        var ev = it.raw, st = new Date(ev.start).getTime(), en = new Date(ev.end).getTime();
+        if (ev.allDay || en - st >= 86400000) {
+          var key = [ev.id, ev.title, ev.sY, ev.eY].join("|");
+          if (seen[key]) return;
+          seen[key] = true;
+          bars.push({ s: Math.max(0, dnum(ev.sY) - wkS), e: Math.min(6, Math.max(dnum(ev.eY), dnum(ev.sY)) - wkS), t: it.title, c: it.color });
+        } else {
+          var h1 = Math.max(0, (st - day0) / 3600000), h2 = Math.min(24, (en - day0) / 3600000);
+          timed[i].push({ a: h1, b: h2, v: Math.max(h2, h1 + 24 / H), t: it.title, c: it.color, when: fmtT.format(new Date(st)) + "–" + fmtT.format(new Date(en)), from: fmtT.format(new Date(st)) });
+        }
+      });
+    }
+    bars.sort(function (p, q) { return (q.dd ? 1 : 0) - (p.dd ? 1 : 0) || p.s - q.s || q.e - p.e; });
+    var rows = [], hidden = [0, 0, 0, 0, 0, 0, 0];
+    bars.forEach(function (x) {
+      var n = 0; while (rows[n] && rows[n].some(function (o) { return o.s <= x.e && x.s <= o.e; })) n++;
+      (rows[n] = rows[n] || []).push(x); x.row = n;
+    });
+    var keep = rows.length > 3 ? 2 : 3;                 // 4줄 이상이면 두 줄만 보이고 나머지는 +N
+    bars.forEach(function (x) {
+      if (x.row >= keep) { for (var d = x.s; d <= x.e; d++) hidden[d]++; return; }
+      var b = dayBtn(x.dd ? "dd" : null, x.t, ymdOfNum(wkS + x.s), x.t);
+      b.style.gridRow = x.row + 1; b.style.gridColumn = (x.s + 2) + " / " + (x.e + 3);
+      if (x.c) b.style.setProperty("--evc", x.c);
+      ad.appendChild(b);
+    });
+    hidden.forEach(function (n, d) {
+      if (!n) return;
+      var b = dayBtn("more", "+" + n, ymdOfNum(wkS + d), "종일 일정 " + n + "개 더 보기"); b.style.gridRow = keep + 1; b.style.gridColumn = d + 2; ad.appendChild(b);
+    });
+
+    /* 2) 시간 눈금 */
+    var tc = mk("div", "wk-t"), has = td >= a && td <= z;
+    for (var h = 1; h < 24; h++) {
+      if (has && Math.abs(h - now) * H < 20) continue;  // 지금 시각 배지와 겹치는 눈금은 생략
+      var l = mk("small", null, hm(h)); l.style.top = h / 24 * 100 + "%"; tc.appendChild(l);
+    }
+    if (has) { var nb = mk("small", "now", hm(Math.floor(now * 60) / 60)); nb.style.top = now / 24 * 100 + "%"; tc.appendChild(nb); }
+    bd.appendChild(tc);
+
+    /* 3) 날짜별 일정: 겹치면 나란히, 한 칸이 52px보다 좁아지면 +N */
+    timed.forEach(function (list, i) {
+      var ymd = ymdOfNum(wkS + i), isT = ymd === td;
+      var hb = dayBtn(isT ? "today" : null, W[i], ymd, +ymd.slice(5, 7) + "월 " + +ymd.slice(8) + "일 " + W[i] + "요일" + (isT ? ", 오늘" : "")); hb.append(" ", mk("b", null, +ymd.slice(8))); hd.appendChild(hb);
+      var col = mk("div", "wk-c" + (isT ? " today" : "")); bd.appendChild(col);
+      var cw = col.clientWidth - 4, groups = [], g = null, end = -1;
+      list.sort(function (p, q) { return p.a - q.a || q.b - p.b; });
+      list.forEach(function (e) {
+        if (!g || e.a >= end) { g = { ev: [], lanes: [] }; groups.push(g); end = -1; }
+        var n = 0; while (g.lanes[n] > e.a) n++;
+        g.lanes[n] = e.v; e.lane = n; g.ev.push(e); end = Math.max(end, e.v);
+      });
+      groups.forEach(function (g) {
+        var all = g.lanes.length, k = all * 52 <= cw ? all : Math.max(1, Math.floor((cw - 36) / 52)), cut = k < all, lw = (cw - (cut ? 36 : 0)) / k, more = [];
+        g.ev.forEach(function (e) {
+          if (e.lane >= k) { more.push(e); return; }
+          var px = Math.max((e.b - e.a) * H - 2, 22), short = px < 40;
+          var b = dayBtn("wk-e" + (short ? " short" : "") + (ymd < td || (isT && e.b <= now) ? " past" : ""), null, ymd, e.t + ", " + e.when);
+          var tm = mk("small", null, short || lw < 92 ? e.from : e.when);
+          b.append(mk("span", null, e.t), tm);
+          if (e.c) b.style.setProperty("--evc", e.c);
+          b.style.top = "calc(" + e.a / 24 * 100 + "% + 1px)"; b.style.height = px + "px"; b.style.left = 2 + e.lane * lw + "px"; b.style.width = lw - 2 + "px";
+          col.appendChild(b);
+          /* 자리가 모자라면 시각을 빼고 제목을 먼저 보여 줌 */
+          if (short ? b.firstChild.scrollWidth > b.firstChild.clientWidth : b.scrollHeight > b.clientHeight + 1) tm.remove();
+        });
+        if (cut) {
+          var t0 = Math.min.apply(null, more.map(function (e) { return e.a; }));
+          var mb = dayBtn("wk-e more", "+" + more.length, ymd, "겹친 일정 " + more.length + "개 더 보기");
+          mb.style.top = "min(calc(" + t0 / 24 * 100 + "% + 1px), calc(100% - 46px))"; mb.style.height = "44px"; mb.style.left = cw - 32 + "px"; mb.style.width = "34px"; col.appendChild(mb);
+        }
+      });
+      if (isT) { var nl = mk("div", "wk-now"); nl.style.top = now / 24 * 100 + "%"; col.appendChild(nl); }
+    });
+
+    /* 4) 맨 위에 보일 시각: 처음에는 8시(더 이른 일정이 있으면 그 시각), 손으로 옮긴 뒤나 화면을 돌린 뒤에는 보던 시각 그대로 */
+    if (!wkMoved) {
+      var fit = sc.clientHeight / H, first = 8;
+      timed.forEach(function (l) { l.forEach(function (e) { if (e.a > 0) first = Math.min(first, e.a); }); });
+      if (has && now > first + fit - 1) first = Math.min(24 - fit, now - fit / 2);
+      wkTop = Math.max(0, first - .25);
+    }
+    if (!wkMoved || H !== wkH) sc.scrollTop = wkTop * H;
+    wkH = H;
+
+    /* 5) 이 주 밖에서 가장 가까운 D-day */
+    var nx = (window.__ddays || []).filter(function (x) { return x.date >= td && (x.date < a || x.date > z); }).sort(function (p, q) { return p.date < q.date ? -1 : 1; })[0], nw = $("wk-next");
+    nw.textContent = "";
+    if (nx) { var nl2 = dnum(nx.date) - dnum(td); nw.append(nx.name, mk("b", null, nl2 === 0 ? "D-DAY" : "D-" + nl2)); }
+  }
+  $("wk-m").addEventListener("click", function () { if (week) setWeek(false); });
+  $("wk-w").addEventListener("click", function () { if (!week) { wkMoved = false; setWeek(true); } });
+  $("wk-prev").addEventListener("click", function () { wkS -= 7; render(); });
+  $("wk-nextw").addEventListener("click", function () { wkS += 7; render(); });
+  $("wk-today").addEventListener("click", function () { wkS = weekStart(today()); sel = today(); wkMoved = false; render(); });
+  $("wk").addEventListener("click", function (e) { var b = e.target.closest("[data-ymd]"); if (b) openDay(b.getAttribute("data-ymd")); });
+  ["wheel", "touchmove", "pointerdown", "keydown"].forEach(function (n) { $("wk-sc").addEventListener(n, function () { wkMoved = true; }, { passive: true }); });
+  $("wk-sc").addEventListener("scroll", function () { if (wkMoved && $("wk-bd").clientHeight / 24 === wkH) wkTop = this.scrollTop / wkH; }, { passive: true });
+  var wkT = 0;
+  function weekAgain() { if (week && document.documentElement.classList.contains("v-calendar")) renderWeek(); }
+  window.addEventListener("resize", function () { clearTimeout(wkT); wkT = setTimeout(weekAgain, 120); });
+  setInterval(weekAgain, 60000);                        // 지금 시각 선 옮기기
   /* D-day 고치기·지우기: 홈 D-day 코드는 그대로 두고, 홈의 D-day 편집 칸을 대신 눌러서 처리
      (투두이스트가 연결돼 있으면 투두이스트 'D-day' 프로젝트에도 그대로 반영됨) */
   var ddEdit = null, ddSure = null, ddSureT = 0;
