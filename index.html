@@ -4419,6 +4419,18 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   });
   document.addEventListener("fullscreenchange", sync);
   sync();
+  /* 설치 앱(standalone)을 터치 화면에서 열면, 첫 터치 때 한 번 자동으로 전체 화면으로 들어간다.
+     (브라우저는 사용자가 화면을 건드려야만 전체 화면을 허용한다.) 버튼으로 끈 뒤에는 다시 켜지 않는다. */
+  var standalone = window.matchMedia && (matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches);
+  var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+  if (standalone && touch && !/[?&]wall\b/.test(location.search)) {
+    var auto = function (e) {
+      document.removeEventListener("pointerup", auto, true);
+      if (e.target && e.target.closest && e.target.closest("#sb-fs")) return;   // 버튼을 직접 누른 경우는 버튼이 처리
+      if (!document.fullscreenElement) { try { document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {}); } catch (err) {} }
+    };
+    document.addEventListener("pointerup", auto, true);
+  }
 })();
 </script>
 <script>
