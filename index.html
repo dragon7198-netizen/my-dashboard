@@ -361,6 +361,18 @@ a:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible
 .td-memo textarea::placeholder { color: var(--faint); }
 .td-memo textarea:focus-visible { outline: none; border-color: rgba(255, 255, 255, .3); }
 .td-del:hover { background: var(--accent-soft); color: var(--ink); }
+/* 할 일 글자 고치기: 연필 버튼과 고치는 칸 */
+.td-pen { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: -8px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: pointer; }
+.td-pen:last-child { margin-right: 0; }
+.td-pen svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.td-pen:hover { background: var(--accent-soft); color: var(--ink); }
+.td-edit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.td-edit input { flex: 1; min-width: 0; height: 30px; padding: 0 2px; font: inherit; font-weight: 700; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .5); border-radius: 0; }
+.td-edit input:focus-visible { outline: none; border-bottom-color: var(--ink); }
+.td-edit button { flex: none; height: 30px; padding: 0 10px; font: inherit; font-size: 0.78rem; color: var(--ink); background: transparent; border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer; }
+.td-edit button:hover:not(:disabled) { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.td-edit :disabled { opacity: .5; cursor: default; }
+html.wall .td-pen { display: none; }
 
 /* ── 오늘의 의학 퀴즈 ── */
 .quiz { padding: 28px 30px; }
@@ -1429,6 +1441,11 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   .td-list li.done input[type="checkbox"]:checked { border-color: transparent; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--faint); }
   /* 할 일 지우기 ×: 배경·테두리가 없어서 크기만 키우고 여백으로 자리 유지 */
   .td-del { width: 44px; height: 44px; margin: -8px; }
+  /* 할 일 고치기: 연필과 저장·취소. 연필과 ×의 누르는 범위가 겹치지 않게 연필 오른쪽 여백은 당기지 않음 */
+  .td-pen { width: 44px; height: 44px; margin: -8px -4px -8px -8px; color: var(--muted); }
+  .td-pen:last-child { margin-right: -8px; }
+  .td-pen svg { width: 16px; height: 16px; }
+  .td-edit input, .td-edit button { height: 44px; }
 
   /* 날씨 새로고침 ○: 30px → 누르는 범위 44px, 보이는 원은 30px 그대로 */
   .hd-btn {
@@ -2605,18 +2622,86 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
   try { todos = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { todos = []; }
   var todoStore = window.__dashStore.add(KEY, {
     check: window.__dashStore.items,
-    merge: window.__dashStore.list(function (t) { return t.id || "글:" + t.text; }, function (m, t) {
+    busy: window.__dashStore.typing($("td-tasks"), 60000),   // 글자를 고치는 중에는 화면을 새로 그리지 않는다
+    merge: window.__dashStore.list(function (t) { return t.id || "글:" + t.text; }, function (m, t, b) {
       if (m.text === t.text) return [Object.assign({}, t, { done: !!(m.done || t.done) })];
-      return [t, Object.assign({}, m, { id: m.id + "b" })];
+      /* 글자는 한쪽에서만 고쳤으면(다른 쪽은 완료 표시만 바꿈) 하나로 합친다 */
+      if (b && (m.text === b.text || t.text === b.text)) return [Object.assign({}, t, { text: t.text === b.text ? m.text : t.text, done: !!(!!m.done === !!b.done ? t.done : m.done) })];
+      return [t, Object.assign({}, m, { id: m.id + "b" + Date.now().toString(36) })];   // 같은 할 일이 또 겹쳐도 이름표가 다르게
     }, function (m, t) { return m.text === t.text && !!m.done === !!t.done; }),
     reload: function () { try { todos = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { todos = []; } renderTodos(); }
   });
+  /* 글자 고치기: 지금 고치는 할 일 하나를 기억한다. 목록을 새로 그려도 쓰던 글(text)이 남는다.
+     box: 화면에 있는 입력칸, remote: 투두이스트의 할 일이면 true, key: 할 일의 이름표, saving: 투두이스트에 보내는 중 */
+  var edit = null, failed = {};   // failed: 투두이스트에 저장하지 못한 글 (그 할 일의 연필을 다시 누르면 나온다)
+  var PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+  function todoKey(t) { return String(t.id || "글:" + t.text); }
+  function isEdit(t, isRemote) { return !!edit && edit.remote === isRemote && edit.key === todoKey(t); }
+  function drawLists() { renderTodos(); renderRemote(); }
+  /* 고치던 할 일이 다른 기기에서 지워졌거나 목록을 못 받았을 때: 쓰던 글이 사라지지 않게 고치는 칸만 따로 보인다 */
+  function lostEdit(list, isRemote) {
+    if (!edit || edit.remote !== isRemote || edit.text.trim() === edit.was || list.some(function (t) { return isEdit(t, isRemote); })) return null;
+    var li = el("li"); li.appendChild(editForm(edit)); return li;
+  }
+  function penButton(t, text, isRemote) {
+    var key = todoKey(t), b = el("button", "td-pen"); b.type = "button"; b.innerHTML = PEN; b.title = "고치기"; b.setAttribute("aria-label", text + " 고치기");
+    b.addEventListener("click", function () {
+      if (edit && !edit.saving) commitEdit(edit);          // 다른 할 일을 고치던 중이면 그것부터 저장
+      var now = (isRemote ? remote : todos).filter(function (x) { return todoKey(x) === key; })[0];   // 그사이 바뀌었을 수 있어 지금 글을 다시 찾는다
+      if (now) text = isRemote ? now.content : now.text;
+      edit = { remote: isRemote, key: key, was: text, text: isRemote && failed[key] || text };
+      $("td-status").textContent = "";
+      drawLists();
+      var i = edit.box; if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    });
+    return b;
+  }
+  function editForm(e) {
+    var f = el("form", "td-edit"), i = el("input"), ok = el("button", null, "저장"), no = el("button", null, "취소");
+    e.box = i; i.type = "text"; i.value = e.text; i.maxLength = e.remote ? 500 : 120; i.autocomplete = "off"; i.setAttribute("aria-label", "할 일 고치기");
+    ok.type = "submit"; no.type = "button";
+    i.disabled = ok.disabled = no.disabled = !!e.saving;
+    function cancel() { delete failed[e.key]; if (edit === e) edit = null; drawLists(); }
+    i.addEventListener("input", function () { e.text = i.value; });
+    f.addEventListener("keydown", function (k) { if (k.key === "Escape" && !k.isComposing) cancel(); });
+    no.addEventListener("click", cancel);
+    f.addEventListener("submit", function (ev) { ev.preventDefault(); commitEdit(e); });
+    f.append(i, ok, no);
+    return f;
+  }
+  /* 고친 글 저장. 빈칸이거나 그대로면 원래 글을 둔다 */
+  function commitEdit(e) {
+    var v = e.text.trim();
+    if (e.saving) return;
+    if (!v || v === e.was) { if (edit === e) edit = null; drawLists(); return; }
+    if (!e.remote) {
+      var t = todos.filter(function (x) { return todoKey(x) === e.key; })[0];
+      if (edit === e) edit = null;
+      if (t && (t.text === e.was || t.text === v)) t.text = v;
+      else todos.push({ id: Date.now().toString(36), text: v, done: false });   // 그사이 다른 기기에서 고치거나 지웠으면 덮지 않고 새 할 일로 남긴다
+      renderTodos(); save();
+      return;
+    }
+    e.saving = true; $("td-status").textContent = ""; renderRemote();
+    tdFetch("/tasks/" + encodeURIComponent(e.key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: v }) })
+      .then(function () {
+        delete failed[e.key];
+        remote.forEach(function (x) { if (todoKey(x) === e.key) x.content = v; });
+        if (edit === e) edit = null;
+      }, function () {
+        e.saving = false; failed[e.key] = v;                // 쓴 글은 그대로 둔다
+        $("td-status").textContent = edit === e ? "투두이스트에 고친 글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          : "'" + e.was + "'에 고친 글을 투두이스트에 저장하지 못했어요. 그 할 일의 연필을 다시 누르면 쓴 글이 나와요.";
+      })
+      .then(renderRemote);
+  }
   function save() { todoStore.save(JSON.stringify(todos)); }
 
   function renderTodos() {
     var ul = $("td-tasks"); ul.innerHTML = "";
     updateCount();
     $("td-local-label").hidden = !(tdToken && todos.length);
+    var lost = lostEdit(todos, false); if (lost) ul.appendChild(lost);
     if (!todos.length) { if (!tdToken) ul.appendChild(el("li", "msg", (document.documentElement.classList.contains("wall") ? "오늘 할 일이 없어요." : "아직 할 일이 없어요. 위 칸에 입력해 추가해 보세요."))); return; }
     todos.forEach(function (t) {
       var li = el("li"); if (t.done) li.className = "done";
@@ -2625,7 +2710,8 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
       var del = el("button", "td-del", "×"); del.type = "button"; del.setAttribute("aria-label", t.text + " 삭제");
       cb.addEventListener("change", function () { t.done = cb.checked; save(); renderTodos(); });
       del.addEventListener("click", function () { todos = todos.filter(function (x) { return x !== t; }); save(); renderTodos(); });
-      li.append(cb, lb, del);
+      if (isEdit(t, false)) li.append(cb, editForm(edit));
+      else li.append(cb, lb, penButton(t, t.text, false), del);
       ul.appendChild(li);
     });
   }
@@ -2678,9 +2764,13 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
     $("td-connect").textContent = "투두이스트 연결";
     $("td-connect").hidden = !!tdToken;
     if (tdToken) $("td-panel").hidden = true;
-    var ul = $("td-remote"); ul.innerHTML = "";
+    var ul = $("td-remote");
+    /* 글자를 고치는 중에 목록을 다시 받으면, 키보드가 닫히지 않게 고치기가 끝난 뒤에 그린다 */
+    if (edit && edit.remote && !edit.saving && edit.box && edit.box === document.activeElement) { updateCount(); return; }
+    ul.innerHTML = "";
     if (tdToken) {
-      var today = ymdSeoul();
+      var today = ymdSeoul(), lost = lostEdit(remoteState === "auth" || remoteState === "error" ? [] : remote, true);
+      if (lost) ul.appendChild(lost);
       if (remoteState === "loading" && !remote.length) ul.appendChild(el("li", "msg", "불러오는 중…"));
       else if (remoteState === "auth") ul.appendChild(el("li", "msg", "투두이스트가 토큰을 거부했어요. 연결을 해제하고 토큰을 다시 넣어 주세요."));
       else if (remoteState === "error") ul.appendChild(el("li", "msg", "투두이스트를 불러오지 못했어요. 인터넷 연결을 확인해 주세요."));
@@ -2690,8 +2780,10 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
         var cb = el("input"); cb.type = "checkbox"; cb.id = "tdr-" + t.id;
         var lb = el("label", null, t.content); lb.htmlFor = cb.id;
         if (t.description) lb.appendChild(el("small", "td-desc", t.description));
+        if (isEdit(t, true)) { li.append(cb, editForm(edit)); ul.appendChild(li); cb.disabled = true; return; }
         li.append(cb, lb);
         if (t.due && t.due.date && t.due.date.slice(0, 10) < today) li.appendChild(el("span", "td-late", "기한 지남"));
+        li.appendChild(penButton(t, t.content, true));
         cb.addEventListener("change", function () {
           cb.disabled = true; $("td-status").textContent = "";
           tdFetch("/tasks/" + encodeURIComponent(t.id) + "/close", { method: "POST" })
