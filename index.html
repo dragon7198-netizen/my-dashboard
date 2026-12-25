@@ -1812,6 +1812,18 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
 .wk-e.past { opacity: .7; }
 .wk-e.more { display: grid; place-content: center; padding: 0; font-size: 0.76rem; font-weight: 800; border: 1px solid var(--line-strong); background: #1c1c1c; }
 .wk-add { margin-left: 0; }
+/* 맨 아래 한 줄: 할 일 · 공부 · 이 주의 운동 (누르면 그 화면으로) */
+.wk-sum { flex: none; display: flex; margin: 0 -18px; border-top: 1px solid var(--line-strong); }
+.wk-sum button { flex: 1 1 auto; min-width: 0; min-height: 52px; padding: 4px 14px; display: flex; align-items: center; justify-content: center; gap: 10px; font: inherit; font-size: 0.86rem; font-weight: 700; color: var(--ink); background: transparent; border: 0; border-left: 1px solid rgba(255, 255, 255, .07); cursor: pointer; }
+.wk-sum button:first-child { border-left: 0; }
+.wk-sum button:hover { background: rgba(255, 255, 255, .05); }
+.wk-sum small { flex: none; font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+.wk-sum span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.wk-sum i { display: inline-flex; vertical-align: middle; align-items: center; gap: 5px; margin-left: 12px; font-style: normal; }
+.wk-sum i:first-child { margin-left: 0; }
+.wk-sum svg.wi { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-height: 700px) { .wk-sum button { min-height: 44px; } }
+@media (max-width: 640px) { .wk-sum { margin: 0 -8px; } .wk-sum button { flex-direction: column; gap: 0; padding: 4px; } }
 /* 좌우로 밀어 주 넘기기: 위아래 스크롤은 브라우저가, 좌우 밀기는 코드가 맡음 */
 #wk-hd, #wk-ad, #wk-sc { touch-action: pan-y; }
 .wk.swipe :is(#wk-hd, #wk-ad, #wk-bd) { transform: translateX(var(--wdx, 0px)); opacity: .75; }
@@ -2001,6 +2013,11 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
     <div class="wk-cols wk-hd" id="wk-hd"></div>
     <div class="wk-cols wk-ad" id="wk-ad"></div>
     <div class="wk-sc" id="wk-sc" tabindex="0" aria-label="시간표"><div class="wk-cols wk-bd" id="wk-bd"></div></div>
+    <div class="wk-sum">
+      <button type="button" data-go="home"><small>할 일</small><span id="wk-s-td"></span></button>
+      <button type="button" data-go="study"><small>공부</small><span id="wk-s-st"></span></button>
+      <button type="button" data-go="workout"><small id="wk-s-wl">이번 주 운동</small><span id="wk-s-wo"></span></button>
+    </div>
   </section>
   <dialog class="bk wk-dlg" id="wk-dlg" aria-labelledby="wk-dt">
     <h2 id="wk-dt"></h2>
@@ -3347,7 +3364,42 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
     openDlg("일정 추가", true); openForm(null, { d: d, h: h });
   }
   function openEdit(ev) { openDlg("일정 고치기", true); openForm(ev); }
+  /* 맨 아래 요약: 다른 화면의 기록을 읽기만 하고 저장하지 않음 */
+  function readRec(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function renderSum() {
+    $("wk-s-td").textContent = $("td-count").textContent || "남은 일 없음";
+    var list = readRec("startpage-study-progress", []), name = localStorage.getItem("startpage-study-pick");
+    var s = list.filter(function (x) { return x.n === name; })[0] || list[0];
+    $("wk-s-st").textContent = s ? s.n + " " + (s.d || 0) + " / " + (s.t || 0) + "차시" : "과목 없음";
+    /* 운동: 완료한 것만, 종류마다 운동한 날 수(회). 런닝은 거리 합도 */
+    var rec = readRec("startpage-workout", {}), logs = rec.logs || {}, marks = rec.marks || {}, days = { wt: 0, run: 0, soc: 0, etc: 0, chk: 0 }, km = 0;
+    for (var i = 0; i < 7; i++) {
+      var hit = {}, k = ymdOfNum(wkS + i);
+      (logs[k] || []).forEach(function (x) {
+        if (x.done === false) return;
+        hit[days.hasOwnProperty(x.t) ? x.t : "wt"] = true;
+        if (x.t === "run") km += +x.km || 0;
+      });
+      if (marks[k] && !Object.keys(hit).length) hit.chk = true;   // 내용 없이 '운동함'만 표시한 날
+      Object.keys(hit).forEach(function (t) { days[t]++; });
+    }
+    var box = $("wk-s-wo"), NM = { wt: "웨이트", run: "런닝", soc: "축구", etc: "기타", chk: "체크만" }, say2 = [];
+    box.textContent = "";
+    Object.keys(NM).forEach(function (t) {
+      if (!days[t]) return;
+      var it = mk("i"), ic = document.querySelector('#view-workout .wo-kind [data-k="' + t + '"] svg'), txt = days[t] + "회" + (t === "run" && km ? " · " + Math.round(km * 10) / 10 + "km" : "");
+      if (ic) it.appendChild(ic.cloneNode(true)); else it.append(NM[t] + " ");
+      it.append(txt); box.appendChild(it); say2.push(NM[t] + " " + txt);
+    });
+    if (!say2.length) box.textContent = "기록 없음";
+    var lb = wkS === weekStart(today()) ? "이번 주 운동" : "이 주 운동";
+    $("wk-s-wl").textContent = lb; box.parentNode.setAttribute("aria-label", lb + ": " + (say2.join(", ") || "기록 없음")); box.parentNode.title = say2.join(", ");
+  }
+  document.querySelector(".wk-sum").addEventListener("click", function (e) { var b = e.target.closest("[data-go]"); if (b) location.hash = b.getAttribute("data-go"); });
+  /* 투두이스트 할 일은 늦게 도착하므로, 홈의 '남은 일' 숫자가 바뀌면 따라 바꿈 */
+  new MutationObserver(function () { if (week) renderSum(); }).observe($("td-count"), { childList: true, characterData: true, subtree: true });
   function renderWeek() {
+    renderSum();
     var sc = $("wk-sc"), bd = $("wk-bd"), hd = $("wk-hd"), ad = $("wk-ad");
     if (!sc.clientHeight) return;                       // 다른 화면을 보고 있을 때는 폭을 잴 수 없음
     var td = today(), W = ["일", "월", "화", "수", "목", "금", "토"], a = ymdOfNum(wkS), z = ymdOfNum(wkS + 6), H = bd.clientHeight / 24, now = nowHour();
