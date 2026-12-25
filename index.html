@@ -46,7 +46,7 @@
   --ink: #f4f2ee;
   /* 글씨 색은 세 단계만 사용: 흰색(--ink) / 밝은 회색(--muted) / 어두운 회색(--faint) */
   --muted: #a19e98;
-  --faint: #5f5d5a;
+  --faint: #87847e;
   --line: rgba(255, 255, 255, .09);
   --line-strong: rgba(255, 255, 255, .22);
   --gold: #c8ad7f;
@@ -1611,6 +1611,28 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 1rem;
 }
 </style>
+<style>
+/* ── 디자인 다듬기 1 (2026-12-25) ── 가장 어두운 회색 글씨(--faint)는 맨 위 :root 에서 밝게 고침 */
+/* 홈 카드 제목 줄: 제목과 오른쪽 글씨의 높이를 맞춤 */
+.td-head h2, .qz-head h2, .wx-head h2 { margin: 0; }
+html:not(.wall) :is(.td-head, .qz-head) { min-height: 30px; }
+/* 날씨: 카드가 길어지면 가운데를 비우지 않고 주간 예보를 고르게 폄 */
+html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-evenly; }
+/* 캘린더·공부·운동·금융: 화면을 옮겨도 제목이 같은 자리에 있게 */
+.view { padding-top: 22px; }
+.view-head { min-height: 68px; }
+@media (min-width: 1100px) { .wo-grid { height: calc(100vh - 124px); } }
+/* 손가락으로 쓰는 기기: 마우스용 효과(카드 떠오르기, 메뉴 흰 배경)가 누른 뒤에 남지 않게 끔 */
+@media (hover: none) {
+  html:not(.wall) .view .card:hover, html:not(.wall) .row > .card:is(.todo, .quiz, .wx):hover {
+    transform: none; background-color: #131313; border-color: rgba(255, 255, 255, .08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  }
+  html:not(.wall) .view .card:hover .wo-list li.one .bt { background: none; }
+  .sb-item:hover { background: transparent; color: #b9b6b0; }
+  .sb-item.on:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+}
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>
@@ -2755,7 +2777,12 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   document.getElementById("sb-hot").addEventListener("mouseenter", function () { set(true); });
   btn.addEventListener("mouseenter", function () { set(true); });
   btn.addEventListener("click", function () { set(!root.classList.contains("sb-open")); if (root.classList.contains("sb-open")) sb.querySelector(".sb-item").focus(); });
-  sb.addEventListener("mouseenter", function () { set(true); });
+  /* 마우스일 때만 커서를 올리면 펼침. 손가락·S펜은 메뉴를 누르면 화면만 바뀌고,
+     이름을 보고 싶으면 맨 위 MENU 칸을 눌러 펼치고 접는다 */
+  var byMouse = true;
+  document.addEventListener("pointerdown", function (e) { byMouse = e.pointerType === "mouse"; }, true);
+  sb.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") set(true); });
+  sb.querySelector(".sb-brand").addEventListener("click", function () { if (!byMouse) set(!root.classList.contains("sb-open")); });
   sb.addEventListener("mouseleave", closeSoon);
   document.addEventListener("click", function (e) { if (root.classList.contains("sb-open") && !sb.contains(e.target) && e.target !== btn && !btn.contains(e.target)) set(false); });
   document.addEventListener("keydown", function (e) {
@@ -2777,7 +2804,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
     });
     window.scrollTo(0, 0);
   }
-  sb.addEventListener("click", function (e) { if (e.target.closest(".sb-item") && !sb.matches(":hover")) setTimeout(function () { set(false); }, 120); });
+  sb.addEventListener("click", function (e) { if (e.target.closest(".sb-item") && (!byMouse || !sb.matches(":hover"))) setTimeout(function () { set(false); }, 120); });
   window.addEventListener("hashchange", route);
   route();
 })();
