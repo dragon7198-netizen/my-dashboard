@@ -4700,36 +4700,43 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
 <script>
 /* 전체 화면 버튼: 누르면 작업표시줄·상태바까지 숨기고, 다시 누르면 돌아온다 (기기가 지원할 때만 보임) */
 (function () {
-  var btn = document.getElementById("sb-fs");
-  if (!btn || !document.documentElement.requestFullscreen || document.fullscreenEnabled === false) return;
-  /* 처음부터 전체 화면으로 열린 설치 앱인지. 이때는 앱이 전체 화면을 끌 수 없어서, 버튼이 기기의 작업표시줄을 불러오고 다시 숨긴다. */
-  var appFull = !!window.matchMedia && matchMedia("(display-mode: fullscreen)").matches;
+  var btn = document.getElementById("sb-fs"), root = document.documentElement;
+  if (!btn || !root.requestFullscreen || document.fullscreenEnabled === false) return;
+  var media = function (q) { return !!window.matchMedia && matchMedia(q).matches; };
+  /* 처음부터 전체 화면으로 열린 설치 앱인지. 이때는 두 가지가 다르다.
+     1) 브라우저가 카메라 자리를 비워 두어 위에 띠가 생긴다. 화면을 건드린 뒤 requestFullscreen 을 부르면 그 자리까지 채워진다.
+     2) 앱이 전체 화면을 끌 수 없어서, 버튼은 기기의 작업표시줄을 불러오고(navigationUI: "show") 다시 숨긴다. */
+  var appFull = media("(display-mode: fullscreen)");
+  var bars = false;   // appFull 에서 버튼으로 작업표시줄을 불러온 상태
   var ic = document.getElementById("sb-fs-ic"), tx = document.getElementById("sb-fs-t");
   var IN = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", OUT = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5";
   function sync() {
-    var on = !!document.fullscreenElement;
-    btn.setAttribute("aria-pressed", on !== appFull ? "true" : "false");
-    ic.setAttribute("d", on !== appFull ? OUT : IN);
-    tx.textContent = on !== appFull ? "전체 화면 끄기" : "전체 화면";
+    var on = !!document.fullscreenElement, full = appFull ? !(on && bars) : on;
+    btn.setAttribute("aria-pressed", full ? "true" : "false");
+    ic.setAttribute("d", full ? OUT : IN);
+    tx.textContent = full ? "전체 화면 끄기" : "전체 화면";
   }
+  function enter(ui) {
+    return root.requestFullscreen({ navigationUI: ui }).then(function () { bars = ui === "show"; sync(); }).catch(function () {});
+  }
+  function leave() { return document.fullscreenElement ? document.exitFullscreen().catch(function () {}) : Promise.resolve(); }
   btn.hidden = false;
   btn.addEventListener("click", function () {
-    try {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen({ navigationUI: appFull ? "show" : "hide" }).catch(function () {});
-    } catch (e) {}
+    if (!appFull) { if (document.fullscreenElement) leave(); else enter("hide"); return; }
+    var ui = bars && document.fullscreenElement ? "hide" : "show";
+    leave().then(function () { enter(ui); });
   });
   document.addEventListener("fullscreenchange", sync);
   sync();
-  /* 설치 앱(standalone)을 터치 화면에서 열면, 첫 터치 때 한 번 자동으로 전체 화면으로 들어간다.
-     (브라우저는 사용자가 화면을 건드려야만 전체 화면을 허용한다.) 버튼으로 끈 뒤에는 다시 켜지 않는다. */
-  var standalone = !appFull && window.matchMedia && matchMedia("(display-mode: standalone)").matches;
-  var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
-  if (standalone && touch && !/[?&]wall\b/.test(location.search)) {
+  /* 설치 앱을 터치 화면에서 열면, 화면을 건드릴 때 자동으로 전체 화면을 채운다. (브라우저는 사용자가 화면을 건드려야만 허용한다.)
+     보통 창으로 열린 앱은 처음 한 번만 하고, 버튼으로 끈 뒤에는 다시 켜지 않는다. 처음부터 전체 화면인 앱은 풀릴 때마다 다시 채운다. */
+  if ((appFull || media("(display-mode: standalone)")) && media("(pointer: coarse)") && !/[?&]wall\b/.test(location.search)) {
     var auto = function (e) {
-      document.removeEventListener("pointerup", auto, true);
-      if (e.target && e.target.closest && e.target.closest("#sb-fs")) return;   // 버튼을 직접 누른 경우는 버튼이 처리
-      if (!document.fullscreenElement) { try { document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () {}); } catch (err) {} }
+      var t = e.target && e.target.closest ? e.target : null;
+      if (appFull && ((t && t.closest("input, textarea, select, a[target]")) || document.querySelector("dialog[open]"))) return;   // 입력·새 창·대화상자를 방해하지 않고 다음 터치를 기다림
+      if (!appFull) document.removeEventListener("pointerup", auto, true);
+      if (t && t.closest("#sb-fs")) return;   // 버튼을 직접 누른 경우는 버튼이 처리
+      if (!document.fullscreenElement) enter("hide");
     };
     document.addEventListener("pointerup", auto, true);
   }
