@@ -10,7 +10,7 @@
      self.addEventListener("install", function () { self.skipWaiting(); });
      self.addEventListener("activate", function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }).then(function () { return self.registration.unregister(); })); });
 */
-var VERSION = "dash-v5";
+var VERSION = "dash-v6";
 var CACHE = VERSION;
 var SCOPE = self.registration.scope;               // 예: https://사용자.github.io/my-dashboard/
 var PAGE_KEY = new URL("index.html", SCOPE).href;  // 화면 저장본의 이름표 (주소 뒤 ?wall 등은 무시)
@@ -18,7 +18,9 @@ var STATIC_FILES = [
   "manifest.webmanifest",
   "icons/icon-d-192.png",
   "icons/icon-d-512.png",
+  "icons/icon-d-1024.png",
   "icons/icon-d-maskable-512.png",
+  "icons/icon-d-maskable-1024.png",
   "icons/apple-touch-icon.png"
 ].map(function (p) { return new URL(p, SCOPE).href; });
 
