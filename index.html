@@ -1686,6 +1686,71 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
 }
 @media (min-width: 1100px) { .st-grid, .wo-grid { height: calc(100vh - 124px - var(--sa-t) - var(--sa-b)); } }
 </style>
+<style>
+/* ── 화면 배치 (2026-12-25) ── 배경화면 모드(?wall)는 그대로 */
+/* 할 일 목록 묶음: 아래 1)에서만 상자로 쓰고, 다른 화면에서는 없는 것처럼 둠 */
+.td-scroll { display: contents; }
+/* 1) 가로 화면의 홈: 한 화면에 맞추고, 할 일이 길면 할 일 목록만 카드 안에서 스크롤 */
+@media (min-width: 1100px) and (min-height: 600px) {
+  html:not(.wall) .wrap { height: calc(100vh - var(--sa-t) - var(--sa-b)); height: calc(100dvh - var(--sa-t) - var(--sa-b)); }
+  html:not(.wall) .wrap > .row { grid-template-rows: minmax(0, 1fr); }
+  html:not(.wall) .row > .card { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
+  html:not(.wall) .todo > * { flex: none; }
+  html:not(.wall) .todo > .td-scroll {
+    display: block; flex: 0 1 auto; min-height: 84px; overflow-y: auto; margin-right: -10px; padding: 0 10px 14px 0;
+    scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent); mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  }
+}
+/* D-day 편집 칸이나 투두이스트 연결 칸을 열었을 때는 카드를 누르지 않고 페이지를 스크롤 */
+@media (min-width: 1100px) and (min-height: 600px) and (max-height: 820px) {
+  html:not(.wall) .wrap:has(#dd-panel:not([hidden]), #td-panel:not([hidden])) { height: auto; }
+  html:not(.wall) .wrap:has(#dd-panel:not([hidden]), #td-panel:not([hidden])) > .row { height: 500px; }
+}
+/* 높이가 낮은 노트북 창: 위쪽을 낮추고 간격을 줄임 */
+@media (min-width: 1100px) and (max-height: 820px) {
+  html:not(.wall) .wrap { padding: 12px 24px 12px; gap: 10px; }
+  html:not(.wall) .top { gap: 12px; }
+  html:not(.wall) .when { flex-wrap: nowrap; gap: 24px; }
+  html:not(.wall) .timebox { flex: none; }
+  html:not(.wall) .links { flex-wrap: nowrap; gap: 0; min-width: 0; }
+  html:not(.wall) .links a { flex: 0 1 64px; min-width: 0; }
+  html:not(.wall) .cal { width: 80px; }
+  html:not(.wall) .cal-m { padding: 7px 0 3px; }
+  html:not(.wall) .cal-d { margin-top: 0; font-size: 2.3rem; }
+  html:not(.wall) .cal-w { margin-bottom: 5px; }
+  html:not(.wall) .clock strong { font-size: 3.6rem; }
+  html:not(.wall) .row > .card { padding: 14px 20px; }
+  html:not(.wall) .td-memo { padding-top: 8px; }
+  html:not(.wall) .hours { margin-top: 6px; }
+  html:not(.wall) .next { padding-top: 4px; gap: 0; }
+}
+@media (min-width: 1100px) and (max-height: 660px) {
+  html:not(.wall) .hilo { margin: 4px 0 2px; }
+  html:not(.wall) .next { line-height: 1.3; }
+  html:not(.wall) .row > .card { padding: 12px 20px; }
+  html:not(.wall) .qz-steps { margin-bottom: 8px; }
+  html:not(.wall) .qz-q { margin-bottom: 8px; }
+  html:not(.wall) .qz-nav { padding-top: 6px; }
+}
+/* 2) 세로 화면(태블릿): 비어 있던 오른쪽 아래를 채움 */
+@media (min-width: 760px) and (max-width: 1099px) {
+  /* 공부: 왼쪽 진도, 오른쪽 시험·사이트, 메모는 아래에 넓게 */
+  .st-grid { grid-template-rows: auto minmax(260px, 1fr); min-height: calc(100vh - 124px - var(--sa-t) - var(--sa-b)); }
+  .st-grid .st-col:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .st-grid .st-col:nth-child(1), .st-grid .st-col:nth-child(3) { grid-row: 1; }
+  .st-col > .card:last-child { flex: 1 1 auto; }
+  /* 운동: 왼쪽 오늘 루틴, 오른쪽 운동한 날 → 주간 루틴 → 체중·최고 기록 */
+  .wo-grid { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: calc(100vh - 124px - var(--sa-t) - var(--sa-b)); }
+  .wo-grid .wo-col:nth-child(1) { grid-row: 1 / span 2; }
+  .wo-grid .wo-col:nth-child(3) { grid-column: 2; }
+  .wo-col:nth-child(1) > .card, .wo-col:nth-child(3) > .card { flex: 1 1 auto; }
+  /* 캘린더: 달력을 넓게, 아래에 오늘 일정 | D-day */
+  .cv-grid { grid-template-columns: minmax(0, 1fr); }
+  .cv-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .view .mc-grid .d { min-height: clamp(96px, calc((100vh - 560px) / 6), 140px); }
+}
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>
@@ -1780,12 +1845,14 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
       <button type="submit">추가</button>
     </form>
     <p class="td-status" id="td-status" role="status"></p>
+    <div class="td-scroll">
     <div id="td-remote-wrap" hidden>
       <h3 class="td-sub">투두이스트 · 오늘과 기한 지난 일</h3>
       <ul class="td-list" id="td-remote"></ul>
     </div>
     <h3 class="td-sub" id="td-local-label" hidden>직접 적은 할 일</h3>
     <ul class="td-list" id="td-tasks"></ul>
+    </div>
     <div class="td-memo">
       <div class="td-memo-head"><h3 id="memo-h">메모</h3><span id="memo-saved"></span></div>
       <textarea id="memo" aria-labelledby="memo-h" placeholder="잠깐 적어 둘 것을 써 두세요. 이 브라우저에 자동으로 저장돼요." maxlength="2000"></textarea>
@@ -2570,13 +2637,19 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
       inp.disabled = true; $("td-status").textContent = "";
       tdFetch("/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: v, due_string: "today" }) })
         .then(function () { inp.value = ""; return loadRemote(); })
+        .then(function () { showLast("td-remote"); })
         .catch(function () { $("td-status").textContent = "투두이스트에 추가하지 못했어요. 잠시 뒤 다시 시도해 주세요."; })
         .then(function () { inp.disabled = false; inp.focus(); });
       return;
     }
     todos.push({ id: Date.now().toString(36), text: v, done: false });
-    inp.value = ""; save(); renderTodos(); inp.focus();
+    inp.value = ""; save(); renderTodos(); showLast("td-tasks"); inp.focus();
   });
+  /* 목록이 길어 카드 안에서 스크롤될 때, 방금 추가한 할 일이 보이게 목록만 내림 */
+  function showLast(id) {
+    var li = $(id).lastElementChild, box = li && li.closest(".td-scroll");
+    if (box) box.scrollTop += Math.max(0, li.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 18);
+  }
   /* ---------- 투두이스트 연동 ---------- */
   var TKEY = "startpage-todoist-token", TD_API = "https://api.todoist.com/api/v1";
   var tdToken = ""; try { tdToken = localStorage.getItem(TKEY) || ""; } catch (e) {}
