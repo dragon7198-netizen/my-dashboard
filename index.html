@@ -1629,6 +1629,8 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
   -webkit-background-clip: text; background-clip: text;
 }
 .search select:focus-visible { outline: none; color: var(--ink); text-decoration: underline; text-underline-offset: 5px; }
+/* 토큰·캘린더 비밀번호 칸: 글자를 점으로 가림. type="password" 로 두면 크롬이 검색창을 아이디 칸으로 알고 이메일을 채워 넣음 */
+.hush { -webkit-text-security: disc; }
 /* 손가락으로 쓰는 기기: 마우스용 효과(카드 떠오르기, 메뉴 흰 배경)가 누른 뒤에 남지 않게 끔 */
 @media (hover: none) {
   html:not(.wall) .view .card:hover, html:not(.wall) .row > .card:is(.todo, .quiz, .wx):hover {
@@ -1724,7 +1726,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
     <div class="td-panel" id="td-panel" hidden>
       <p>투두이스트 앱의 <a href="https://app.todoist.com/app/settings/integrations/developer" target="_blank" rel="noopener">설정 → 연동 → 개발자</a>에서 API 토큰을 복사해 붙여 넣으세요. 토큰은 이 브라우저에만 저장되고, 파일에는 적히지 않아요.</p>
       <div class="td-panel-row">
-        <input type="password" id="td-token" placeholder="API 토큰" aria-label="투두이스트 API 토큰" autocomplete="off">
+        <input type="text" id="td-token" class="hush" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="API 토큰" aria-label="투두이스트 API 토큰" autocomplete="off">
         <button type="button" id="td-token-save">저장</button>
         <button type="button" id="td-token-cancel">취소</button>
       </div>
@@ -1815,7 +1817,7 @@ html:not(.wall) .wx .next { flex: 1 1 auto; margin-top: 0; align-content: space-
           <p>구글 앱스 스크립트에서 받은 '웹 앱 URL'과 코드에 적은 비밀번호를 넣어 주세요. 이 브라우저에만 저장되고 파일에는 들어가지 않아요.</p>
           <div class="gc-col">
             <input type="url" id="gc-url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="웹 앱 URL" autocomplete="off">
-            <input type="password" id="gc-key" placeholder="비밀번호" aria-label="비밀번호" autocomplete="off">
+            <input type="text" id="gc-key" class="hush" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="비밀번호" aria-label="비밀번호" autocomplete="off">
             <div class="gc-btns"><button type="button" id="gc-save">저장</button><button type="button" id="gc-clear">연결 끊기</button></div>
           </div>
         </div>
