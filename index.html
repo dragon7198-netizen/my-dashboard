@@ -1596,7 +1596,19 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 /* 전체 화면 버튼: 사이드바 아래쪽(백업 위)에 놓는다. 숨김 속성이 있으면 보이지 않는다. */
 .sb-fs { margin-top: auto; width: 100%; border: 0; background: transparent; cursor: pointer; font-family: inherit; text-align: left; }
 .sb-fs[hidden] { display: none; }
-.sb-fs + .sb-bk { margin-top: 0; }
+/* 동기화 버튼: 전체 화면과 백업 사이. 점 색으로 상태를 보여 준다 (초록: 맞춰짐, 주황: 확인 필요) */
+.sb-sync { width: 100%; border: 0; background: transparent; cursor: pointer; font-family: inherit; text-align: left; }
+.sb-sync[hidden], .sy-in[hidden], .sy-on[hidden] { display: none; }
+.sb-fs[hidden] + .sb-sync:not([hidden]) { margin-top: auto; }
+.sb-fs:not([hidden]) ~ .sb-bk, .sb-sync:not([hidden]) + .sb-bk { margin-top: 0; }
+.sy-dot { width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: transparent; flex: none; }
+.sy-dot.ok { background: var(--good); }
+.sy-dot.bad { background: var(--warm); }
+.sy-in label { display: block; margin: 0 0 12px; font-size: 0.86rem; color: var(--muted); }
+.sy-in input {
+  display: block; width: 100%; box-sizing: border-box; min-height: 44px; margin-top: 6px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 1rem;
+}
 </style>
 </head>
 <body>
@@ -1610,6 +1622,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   <a class="sb-item" href="#workout" data-view="workout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>운동</a>
   <a class="sb-item" href="#finance" data-view="finance"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 15h2"/></svg>금융</a>
   <button type="button" class="sb-item sb-fs" id="sb-fs" hidden aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="sb-fs-ic" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="sb-fs-t">전체 화면</span></button>
+  <button type="button" class="sb-item sb-sync" id="sb-sync" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4L20 15M20 20v-5h-5"/></svg>동기화<i class="sy-dot" id="sy-dot"></i></button>
   <button type="button" class="sb-item sb-bk" id="sb-bk" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>백업</button>
 </nav>
 <div class="wrap">
@@ -2487,7 +2500,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   memo.addEventListener("input", function () {
     clearTimeout(memoTimer);
     memoTimer = setTimeout(function () {
-      try { localStorage.setItem(MKEY, memo.value); $("memo-saved").textContent = "저장됨"; } catch (e) { $("memo-saved").textContent = "저장 실패"; }
+      try { if (window.__dashMemoSave) window.__dashMemoSave(); else localStorage.setItem(MKEY, memo.value); $("memo-saved").textContent = "저장됨"; } catch (e) { $("memo-saved").textContent = "저장 실패"; }
       setTimeout(function () { $("memo-saved").textContent = ""; }, 1500);
     }, 400);
   });
@@ -4375,6 +4388,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
         ? "복원 중 오류가 나서 되돌리려 했지만 " + bad.length + "개는 되돌리지 못했어요: " + bad.join(", ") + ". 자동 백업 파일(" + auto.name + ")로 다시 복원해 주세요."
         : "복원 중 오류가 나서 원래 기록으로 모두 되돌렸어요. (" + e.message + ")" };
     }
+    B.restored = true;   // 새로고침 전까지 메모 저장과 동기화를 멈춘다 (옛 화면의 글이 복원한 기록을 덮지 않게)
     return { ok: true, step: "done", count: keys.length, autoName: auto.name };
   };
 
@@ -4431,6 +4445,273 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
     };
     document.addEventListener("pointerup", auto, true);
   }
+})();
+</script>
+<dialog class="bk" id="sy" aria-labelledby="sy-h">
+  <h2 id="sy-h">기록 동기화</h2>
+  <p class="bk-note">탭과 노트북에서 같은 계정으로 로그인하면 기록이 서로 맞춰져요. 지금은 홈 화면의 메모만 맞춰요. 투두이스트·캘린더 연결 정보는 올리지 않아요.</p>
+  <form class="sy-in" id="sy-in">
+    <label>이메일<input type="email" id="sy-mail" autocomplete="username" required></label>
+    <label>비밀번호<input type="password" id="sy-pw" autocomplete="current-password" required></label>
+    <p class="bk-note">처음 로그인하면 지금 기록을 백업 파일로 먼저 내려받고, 확인한 뒤에 맞추기를 시작해요.</p>
+    <div class="bk-btns"><button type="submit" class="bk-main" id="sy-login">로그인</button><button type="button" class="sy-close">닫기</button></div>
+  </form>
+  <div class="bk-ask" id="sy-first" hidden>
+    <p id="sy-first-t"></p>
+    <div class="bk-btns"><button type="button" class="bk-main" id="sy-go">확인했어요, 맞추기 시작</button><button type="button" id="sy-again">다시 내려받기</button><button type="button" id="sy-stop">취소</button></div>
+  </div>
+  <div class="sy-on" id="sy-on" hidden>
+    <ul class="bk-sum">
+      <li><span>계정</span><b id="sy-who"></b></li>
+      <li><span>마지막으로 맞춘 때</span><b id="sy-last"></b></li>
+    </ul>
+    <div class="bk-btns"><button type="button" class="bk-main" id="sy-now">지금 맞추기</button><button type="button" id="sy-out">로그아웃</button><button type="button" class="sy-close">닫기</button></div>
+  </div>
+  <p class="bk-msg" id="sy-msg" role="status" aria-live="polite" style="margin:14px 0 0"></p>
+</dialog>
+<script>
+/* ── 기록 동기화 1단계: 로그인과 메모 (2026-12-25 추가) ──
+   - 기기 안(localStorage)에 먼저 저장하고, 온라인(Supabase 표 dash_records)과 맞춘다. 인터넷이 없어도 앱은 그대로 동작한다.
+   - 'base'는 마지막으로 온라인과 맞춘 내용이다. 지금 내용과 비교해 어느 쪽이 바뀌었는지 안다.
+   - 양쪽이 다 바뀌었으면 덮어쓰지 않고 합친다. 온라인에 쓸 때는 번호(rev)가 그대로일 때만 써진다.
+   - 아래 두 값은 공개되어도 되는 값이다. 비밀 키(sb_secret_)와 비밀번호는 절대 적지 않는다.
+   - 자세한 계획: docs/SYNC_PLAN.md, 표 만들기: docs/supabase-setup.sql */
+(function () {
+  var URL_ = "https://vsacvmzvgzesienxkmmk.supabase.co";   // 프로젝트 주소
+  var KEY_ = "sb_publishable_ExDuOgF7QAL4f5zZ48061Q_jwcS5N-7";   // 공개용 키
+
+  var SES = "dashsync-session", STATE = "dashsync-state";   // startpage- 가 아니라서 백업 파일에 들어가지 않는다
+  var MEMO = "startpage-memo";
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $("sb-sync"), dlg = $("sy"), memo = $("memo"), msgEl = $("sy-msg"), dot = $("sy-dot");
+  if (!btn || !dlg || !memo || !URL_ || !KEY_) return;   // 주소와 키를 넣기 전에는 아무 일도 하지 않는다
+
+  function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function write(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+  function fail(code, text) { var e = new Error(text); e.code = code; return e; }
+  function device() { return /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0) ? "탭" : "노트북"; }
+
+  /* ---------- 온라인과 이야기하기 ---------- */
+  function call(path, opt, token) {
+    var ac = new AbortController(), timer = setTimeout(function () { ac.abort(); }, 15000);
+    var h = { apikey: KEY_, "Content-Type": "application/json" };
+    if (token) h.Authorization = "Bearer " + token;
+    if (opt.prefer) h.Prefer = opt.prefer;
+    return fetch(URL_ + path, { method: opt.method || "GET", headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined, cache: "no-store", signal: ac.signal })
+      .then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) {} return { ok: r.ok, status: r.status, data: j }; }); })
+      .catch(function () { throw fail("net", "온라인 저장소에 연결하지 못했어요. 기록은 이 기기에 그대로 있어요."); })
+      .finally(function () { clearTimeout(timer); });
+  }
+  function keepSession(d) {
+    var old = read(SES) || {};
+    write(SES, { at: d.access_token, rt: d.refresh_token, exp: Date.now() + (d.expires_in || 3600) * 1000, uid: d.user ? d.user.id : old.uid, mail: d.user ? d.user.email : old.mail });
+  }
+  /* 로그인 표(토큰)는 1시간쯤마다 새로 받는다 */
+  function token(force) {
+    var s = read(SES);
+    if (!s) return Promise.reject(fail("out", "로그인이 필요해요."));
+    if (!force && s.exp - Date.now() > 60000) return Promise.resolve(s.at);
+    return call("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: { refresh_token: s.rt } }).then(function (r) {
+      var now = read(SES);
+      if (!now || now.rt !== s.rt) throw fail("out", "로그인이 필요해요.");   // 기다리는 사이 로그아웃함
+      if (r.ok && r.data && r.data.access_token) { keepSession(r.data); return r.data.access_token; }
+      if (r.status === 400 || r.status === 401 || r.status === 403) { localStorage.removeItem(SES); throw fail("out", "로그인이 풀렸어요. 다시 로그인해 주세요. 기록은 그대로 있어요."); }
+      throw fail("net", "온라인 저장소가 응답하지 않아요 (" + r.status + "). 기록은 이 기기에 그대로 있어요.");
+    });
+  }
+  function rest(query, opt) {
+    return token(false).then(function (t) { return call("/rest/v1/dash_records" + query, opt, t); }).then(function (r) {
+      if (r.status !== 401) return r;
+      return token(true).then(function (t) { return call("/rest/v1/dash_records" + query, opt, t); });
+    }).then(function (r) {
+      if (r.ok || r.status === 409) return r;
+      throw fail("net", "온라인 저장소에서 오류가 났어요 (" + r.status + "). 기록은 이 기기에 그대로 있어요.");
+    });
+  }
+
+  /* ---------- 메모 읽고 쓰기 ----------
+     창을 여러 개 열면 어떤 창의 메모 칸은 옛 글일 수 있다. 그 옛 글이 새 글을 덮어쓰지 않도록,
+     seen(이 창이 마지막으로 읽거나 쓴 저장 내용)과 지금 저장된 내용이 다르면 이어 붙여서 둘 다 남긴다.
+     이어 붙인 앞부분은 head에 기억했다가, 메모 칸에 전체를 보여 줄 때 비운다. */
+  var dirty = false, composing = false, typedAt = 0, seen = localStorage.getItem(MEMO) || "", head = "", later = null;
+  memo.maxLength = 20000;   // 두 기기의 메모를 이어 붙이면 길어질 수 있어서
+  function stopped() { return !!(window.__dashBackup && window.__dashBackup.restored); }   // 복원한 뒤 새로고침 전에는 손대지 않는다
+  function saveMemo() {
+    if (!dirty || stopped()) return;
+    var now = localStorage.getItem(MEMO) || "";
+    if (now !== seen) head = !now || memo.value.indexOf(now) !== -1 ? "" : now + line("다른 창에서 쓴 내용");
+    var v = head + memo.value;
+    localStorage.setItem(MEMO, v);
+    seen = v; dirty = false;
+    if (head) refresh();
+  }
+  window.__dashMemoSave = saveMemo;   // 원래 있던 메모 자동 저장도 이 함수를 쓴다
+  function getMemo() { saveMemo(); return localStorage.getItem(MEMO) || ""; }
+  function busy() { return document.activeElement === memo && document.hasFocus() && (composing || Date.now() - typedAt < 5000); }
+  function showMemo(v) {
+    seen = v; head = "";
+    if (memo.value === v) return;
+    var a = memo.selectionStart, b = memo.selectionEnd;
+    memo.value = v;
+    if (document.activeElement === memo) memo.setSelectionRange(Math.min(a, v.length), Math.min(b, v.length));
+  }
+  /* 저장된 내용을 메모 칸에 보여 준다. 입력 중이면 미뤘다가 다시 한다 */
+  function refresh() {
+    clearTimeout(later);
+    if (stopped()) return;
+    if (dirty || busy()) { later = setTimeout(refresh, 1500); return; }
+    showMemo(localStorage.getItem(MEMO) || "");
+  }
+  /* 그사이 사용자가 고쳤거나 입력 중이면 쓰지 않고 false. 다음 차례에 다시 비교한다 */
+  function putMemo(v, expected) {
+    if (stopped() || busy() || getMemo() !== expected) return false;
+    localStorage.setItem(MEMO, v);
+    showMemo(v);
+    return true;
+  }
+  memo.addEventListener("input", function () { dirty = true; typedAt = Date.now(); soon(2000); });
+  memo.addEventListener("compositionstart", function () { composing = true; });
+  memo.addEventListener("compositionend", function () { composing = false; });
+  memo.addEventListener("blur", function () { composing = false; refresh(); soon(300); });
+  /* 같은 브라우저의 다른 창에서 바뀌었을 때, 그리고 이 창으로 돌아왔을 때 */
+  window.addEventListener("storage", function (e) {
+    if (e.key === MEMO) refresh();
+    if (e.key === SES) paint();
+  });
+  window.addEventListener("focus", refresh);
+  window.addEventListener("pageshow", refresh);
+  function line(text) {
+    var d = new Date();
+    return "\n\n── " + text + " (" + (d.getMonth() + 1) + "월 " + d.getDate() + "일) ──\n";
+  }
+  function merge(local, remote) {
+    if (!local || remote.indexOf(local) !== -1) return remote;
+    if (!remote || local.indexOf(remote) !== -1) return local;
+    return remote + line(device() + "에서 쓴 내용") + local;
+  }
+
+  /* ---------- 맞추기 ---------- */
+  function setBase(uid, value) {
+    var st = read(STATE);
+    if (!st || st.uid !== uid) st = { uid: uid, base: {} };
+    st.base[MEMO] = value; if (read(SES)) delete st.out; write(STATE, st);
+  }
+  function syncMemo(uid, tries) {
+    return rest("?select=value,rev&key=eq." + MEMO, {}).then(function (r) {
+      if (!Array.isArray(r.data)) throw fail("net", "온라인 저장소의 답을 읽지 못했어요. 기록은 이 기기에 그대로 있어요.");
+      var row = r.data[0], local = getMemo(), st = read(STATE);
+      var base = st && st.uid === uid && typeof st.base[MEMO] === "string" ? st.base[MEMO] : null;
+      var next;
+      if (!row) {
+        if (!local) return true;
+        next = local;
+      } else if (row.value === local) { setBase(uid, local); return true; }
+      else if (base !== null && local === base) next = row.value;       // 온라인만 바뀜
+      else if (base !== null && row.value === base) next = local;       // 이 기기만 바뀜
+      else next = merge(local, row.value);                              // 둘 다 바뀜, 또는 처음 연결
+
+      if (next !== local) {
+        if (!putMemo(next, local)) { soon(5000); return false; }
+        if (next === row.value) { setBase(uid, next); return true; }
+      }
+      var body = { value: next, device: device() }, job;
+      if (row) job = rest("?key=eq." + MEMO + "&rev=eq." + row.rev, { method: "PATCH", body: body, prefer: "return=representation" });
+      else { body.key = MEMO; job = rest("", { method: "POST", body: body, prefer: "return=representation" }); }
+      return job.then(function (w) {
+        if (w.ok && Array.isArray(w.data) && w.data.length === 1 && w.data[0].value === next) { setBase(uid, next); return true; }
+        if (tries > 0) return syncMemo(uid, tries - 1);                 // 그사이 다른 기기가 바꿈: 다시 받아서 비교
+        throw fail("net", "다른 기기와 동시에 바뀌어 맞추지 못했어요. 잠시 뒤 다시 맞출게요.");
+      });
+    });
+  }
+
+  var waiting = null, running = null, again = false, timer = null, last = 0;
+  function soon(ms) { clearTimeout(timer); timer = setTimeout(sync, ms); }
+  /* 창을 여러 개 열어도 한 번에 하나만 맞춘다 */
+  function alone(fn) { return navigator.locks ? navigator.locks.request("dashsync", fn) : fn(); }
+  function sync() {
+    if (!read(SES) || stopped()) { paint(); return Promise.resolve(); }
+    if (running) { again = true; return running; }
+    say("맞추는 중…");
+    running = alone(function () {
+      var s = read(SES);
+      if (!s) throw fail("out", "로그인이 필요해요.");
+      return syncMemo(s.uid, 3);
+    }).then(function (done) {
+      if (done) { last = Date.now(); say("모두 맞춰졌어요.", "ok"); }
+      else say("메모를 쓰는 중이라 조금 뒤에 맞출게요.");
+    }).catch(function (e) {
+      say(e.code ? e.message : "이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.", "bad");
+    }).then(function () {
+      running = null; paint(); refresh();
+      if (again) { again = false; soon(500); }
+    });
+    return running;
+  }
+
+  /* ---------- 화면 ---------- */
+  function say(text, kind) { msgEl.textContent = text; msgEl.className = "bk-msg" + (kind ? " " + kind : ""); if (kind) dot.className = "sy-dot " + kind; }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function paint() {
+    var s = read(SES);
+    if (s) waiting = null;
+    $("sy-in").hidden = !!s || !!waiting; $("sy-first").hidden = !waiting; $("sy-on").hidden = !s;
+    if (!s) { var st = read(STATE); dot.className = "sy-dot" + (st && !st.out ? " bad" : ""); return; }   // 로그인이 풀렸으면 주황 점
+    $("sy-who").textContent = s.mail || "";
+    var d = new Date(last);
+    $("sy-last").textContent = last ? pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()) : "아직 없음";
+  }
+  btn.hidden = false;
+  btn.addEventListener("click", function () { paint(); dlg.showModal(); sync(); });
+  [].forEach.call(dlg.querySelectorAll(".sy-close"), function (b) { b.addEventListener("click", function () { dlg.close(); }); });
+  $("sy-now").addEventListener("click", sync);
+  $("sy-in").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var go = $("sy-login"); go.disabled = true; say("로그인하는 중…");
+    call("/auth/v1/token?grant_type=password", { method: "POST", body: { email: $("sy-mail").value.trim(), password: $("sy-pw").value } }).then(function (r) {
+      if (r.data && r.data.error_code === "email_not_confirmed") throw fail("bad", "아직 확인되지 않은 계정이에요. Supabase의 Users에서 이 사용자를 확인(Confirm) 처리해 주세요.");
+      if (r.status === 400 || r.status === 401) throw fail("bad", "이메일이나 비밀번호가 맞지 않아요.");
+      if (!r.ok || !r.data || !r.data.access_token || !r.data.user) throw fail("net", "로그인하지 못했어요 (" + r.status + "). 잠시 뒤 다시 해 주세요.");
+      var st = read(STATE);
+      if (!st || st.uid !== r.data.user.id) {   // 처음 연결: 맞추기 전에 백업부터
+        waiting = r.data; $("sy-pw").value = "";   // 확인을 누를 때까지 로그인 정보를 저장하지 않으므로 맞추기도 시작되지 않는다
+        if (backupFirst()) { paint(); say(""); return; }
+        waiting = null;
+      }
+      keepSession(r.data); $("sy-pw").value = ""; paint();
+      return sync();
+    }).catch(function (x) { say(x.code ? x.message : "이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.", "bad"); })
+      .then(function () { go.disabled = false; });
+  });
+  /* 브라우저는 파일이 정말 저장됐는지 알려 주지 않아서, 사람이 확인한 뒤에만 시작한다 */
+  function backupFirst() {
+    getMemo();
+    var B = window.__dashBackup, b;
+    try { b = B.makeBackup(); } catch (x) { waiting = null; throw fail("bk", "백업을 만들지 못해서 연결을 멈췄어요. " + x.message); }
+    if (!b.count) return false;   // 이 기기에 기록이 하나도 없으면 백업할 것도 없다
+    B.download(b.text, b.name);
+    $("sy-first-t").textContent = "백업 파일(" + b.name + ")을 내려받았어요. 다운로드 폴더에 있는지 확인해 주세요. 아직 아무 기록도 바뀌지 않았어요.";
+    return true;
+  }
+  $("sy-go").addEventListener("click", function () {
+    if (!waiting) return;
+    try { keepSession(waiting); } catch (x) { say("이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.", "bad"); return; }
+    waiting = null; paint(); sync();
+  });
+  $("sy-again").addEventListener("click", function () { try { backupFirst(); } catch (x) { paint(); say(x.message, "bad"); } });
+  $("sy-stop").addEventListener("click", function () { waiting = null; paint(); say("연결을 취소했어요. 바뀐 기록은 없어요."); });
+  $("sy-out").addEventListener("click", function () {
+    var s = read(SES), st = read(STATE);
+    if (st) { st.out = true; write(STATE, st); }
+    localStorage.removeItem(SES); clearTimeout(timer); paint(); say("로그아웃했어요. 이 기기의 기록은 그대로 있어요.");
+    if (s) call("/auth/v1/logout?scope=local", { method: "POST" }, s.at).catch(function () {});
+  });
+
+  document.addEventListener("visibilitychange", function () { if (read(SES)) sync(); });   // 돌아올 때 받고, 나갈 때 올린다
+  window.addEventListener("online", function () { soon(500); });
+  setInterval(function () { if (!document.hidden && read(SES)) sync(); }, 60000);
+  paint();
+  if (read(SES)) sync();
 })();
 </script>
 <script>
