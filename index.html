@@ -18,12 +18,13 @@
   if (/[?&]wall\b/.test(q)) document.documentElement.className += " wall";
   var m = h.match(/token=([A-Za-z0-9]+)/);
   if (m) { try { localStorage.setItem("startpage-todoist-token", m[1]); } catch (e) {} }
-  /* 배경화면 앱이 보내 주는 D-day 목록(#dd=...): 이 기기에만 저장 */
+  /* 배경화면 앱이 보내 주는 D-day 목록(#dd=...): 이 기기에만 저장. 동기화를 쓰는 브라우저에서는 동기화로 받으므로 무시한다
+     (목록을 통째로 바꾸면 빠진 D-day를 지운 것으로 알고 다른 기기에서도 지우기 때문) */
   var d = h.match(/[#&]dd=([^&]*)/);
   if (d) {
     try {
       var list = JSON.parse(decodeURIComponent(d[1]));
-      if (Array.isArray(list)) localStorage.setItem("startpage-ddays", JSON.stringify(list.filter(function (x) {
+      if (Array.isArray(list) && !localStorage.getItem("dashsync-state")) localStorage.setItem("startpage-ddays", JSON.stringify(list.filter(function (x) {
         return x && typeof x.name === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date);
       }).map(function (x) { return { name: x.name.slice(0, 20), date: x.date }; })));
     } catch (e) {}
@@ -1990,6 +1991,95 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 
 
 <script>
+/* ── 기록 저장 도우미 (2026-12-25, 동기화 2단계) ──
+   각 화면은 기록을 메모리에 들고 있다가 통째로 저장한다. 그래서 다른 창이나 다른 기기에서 바뀐 뒤
+   옛 화면이 저장하면 새 기록을 덮을 수 있다. 이 도우미가 저장 직전에 확인해서, 그사이 바뀌었으면 합친다.
+   - seen: 이 화면이 마지막으로 읽거나 쓴 저장 내용
+   - merge(base, mine, theirs): 세 가지를 비교해 합친 글자를 돌려준다. base가 null이면 처음 만난 것이라 모두 남긴다
+   - single: 값 하나뿐인 설정이면 true. 다른 창과 겹치면 방금 고른 것을 저장한다
+   - reload(): 저장된 내용을 다시 읽어 화면을 새로 그린다 */
+(function () {
+  var stores = {};
+  function get(k) { return localStorage.getItem(k); }
+  function stopped() { return !!(window.__dashBackup && window.__dashBackup.restored); }   // 복원한 뒤 새로고침 전
+  /* 누가 썼는지 표시: 이 도우미가 쓴 글자의 짧은 지문을 남긴다. 지문이 다르면 예전 버전 화면처럼 확인 없이 쓴 것이라,
+     거기서 빠진 항목을 '지운 것'으로 믿지 않고 모두 남기는 쪽으로 합친다 */
+  var MARK = "dashsync-mark";
+  function print(t) { var n = 5381; for (var i = 0; i < t.length; i++) n = (n * 33 ^ t.charCodeAt(i)) >>> 0; return t.length + ":" + n; }
+  function marks() { try { return JSON.parse(localStorage.getItem(MARK)) || {}; } catch (e) { return {}; } }
+  function mark(k, t) { var m = marks(), v = print(t); if (m[k] !== v) { m[k] = v; localStorage.setItem(MARK, JSON.stringify(m)); } }
+  function known(k, t) { return t === null || marks()[k] === print(t); }
+  function store(key, o) {
+    var seen = get(key), later = null, unsaved = false;
+    function busy() { return unsaved || !!(o.busy && o.busy()); }
+    var s = {
+      key: key, merge: o.merge,
+      get: function () { return get(key); },
+      known: function (t) { return known(key, t); },
+      save: function (text) {
+        if (stopped()) return;
+        try {
+          var now = get(key), v = text, ok = known(key, now);
+          if (!o.single && now !== seen && now !== null && s.valid(now)) v = o.merge(ok && seen !== null && s.valid(seen) ? seen : null, text, now);
+          localStorage.setItem(key, v); seen = v; unsaved = false;
+          if (ok) mark(key, v);
+          if (v !== text) o.reload();
+        } catch (e) { unsaved = true; }   // 저장 공간이 꽉 찬 경우 등: 화면에만 있는 기록을 새로 그려 없애지 않는다
+        if (window.__dashSyncSoon) window.__dashSyncSoon();
+      },
+      /* 동기화가 받은 내용을 넣을 때. 그사이 바뀌었거나 입력 중이면 넣지 않고 false */
+      put: function (v, expected) {
+        if (stopped() || busy() || get(key) !== expected) return false;
+        localStorage.setItem(key, v); mark(key, v); seen = v; o.reload();
+        return true;
+      },
+      refresh: function () {
+        clearTimeout(later);
+        if (stopped() || get(key) === seen) return;
+        if (busy()) { later = setTimeout(s.refresh, 1500); return; }
+        seen = get(key); o.reload();
+      },
+      valid: function (t) { try { return o.check(JSON.parse(t)); } catch (e) { return false; } }
+    };
+    stores[key] = s;
+    return s;
+  }
+  function all() { return Object.keys(stores).map(function (k) { return stores[k]; }); }
+  window.addEventListener("storage", function (e) { if (e.key && stores[e.key]) stores[e.key].refresh(); });
+  ["focus", "pageshow"].forEach(function (n) { window.addEventListener(n, function () { all().forEach(function (s) { s.refresh(); }); }); });
+
+  /* 목록 합치기: 항목마다 이름표(id)를 정해 하나씩 비교한다.
+     base에 있었는데 한쪽에서 없어지고 다른 쪽이 그대로면 지운 것이다. 다른 쪽이 고쳤으면 고친 것을 남긴다.
+     both(mine, theirs): 같은 항목을 양쪽에서 다르게 고쳤을 때 남길 항목들 */
+  function list(id, both, same) {
+    return function (base, mine, theirs) {
+      function index(t) {
+        var m = new Map(), n = new Map();
+        (t ? JSON.parse(t) : []).forEach(function (x) { var k = id(x), c = n.get(k) || 0; n.set(k, c + 1); m.set(k + "\n" + c, x); });   // 이름표가 같으면 순번으로 구분
+        return m;
+      }
+      var B = index(base), M = index(mine), T = index(theirs), theirItems = Array.from(T.values()), out = [], J = JSON.stringify;
+      T.forEach(function (t, k) {
+        var b = B.get(k), m = M.get(k);
+        if (!m) { if (!b || J(b) !== J(t)) out.push(t); return; }
+        if (J(m) === J(t) || (b && J(b) === J(m))) out.push(t);
+        else if (b && J(b) === J(t)) out.push(m);
+        else out = out.concat(both(m, t));
+      });
+      M.forEach(function (m, k) {
+        var b = B.get(k);
+        if (T.has(k) || (b && J(b) === J(m))) return;
+        if (base === null && same && theirItems.some(function (t) { return same(m, t); })) return;   // 처음 만날 때 똑같은 항목은 한 번만
+        out.push(m);
+      });
+      return J(out);
+    };
+  }
+  function items(v) { return Array.isArray(v) && v.every(function (x) { return !!x && typeof x === "object"; }); }
+  window.__dashStore = { add: store, all: all, mark: mark, items: items, list: list, theirs: function (base, mine, theirs) { return theirs; } };
+})();
+</script>
+<script>
 (function () {
   var TZ = "Asia/Seoul";
 
@@ -2173,7 +2263,12 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   var DKEY = "startpage-ddays";
   var ddays = [];
   try { ddays = JSON.parse(localStorage.getItem(DKEY) || "[]"); } catch (e) { ddays = []; }
-  function dsave() { try { localStorage.setItem(DKEY, JSON.stringify(ddays)); } catch (e) {} }
+  var ddStore = window.__dashStore.add(DKEY, {
+    check: window.__dashStore.items,
+    merge: window.__dashStore.list(function (d) { return d.name + "|" + d.date; }, function (m, t) { return [t]; }),
+    reload: function () { try { ddays = JSON.parse(localStorage.getItem(DKEY) || "[]"); } catch (e) { ddays = []; } renderDday(); }
+  });
+  function dsave() { ddStore.save(JSON.stringify(ddays)); }
   function todaySeoul() { return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
   function dayNum(ymd) { var p = ymd.split("-"); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000; }
   function dlabel(ymd) {
@@ -2186,7 +2281,15 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   /* 진행 막대 설정 (이 브라우저): 어떤 D-day를, 언제부터. 투두이스트 D-day면 할 일 설명에 '진행:시작일'로도 저장해 PC·태블릿이 같게 */
   var PKEY = "startpage-dd-progress", prog = {};
   try { prog = JSON.parse(localStorage.getItem(PKEY) || "{}") || {}; } catch (e) { prog = {}; }
-  function psave() { try { localStorage.setItem(PKEY, JSON.stringify(prog)); } catch (e) {} }
+  var progStore = window.__dashStore.add(PKEY, {
+    check: function (v) { return !!v && typeof v === "object" && !Array.isArray(v); },
+    single: true, merge: window.__dashStore.theirs,   // 두 기기에서 다르게 골랐으면 온라인에 먼저 올라간 쪽을 따른다
+    reload: function () { try { prog = JSON.parse(localStorage.getItem(PKEY) || "{}") || {}; } catch (e) { prog = {}; } renderDday(); },
+    busy: function () { return document.activeElement === $("dd-start") && document.hasFocus() && Date.now() - startAt < 5000; }
+  });
+  var startAt = 0;   // 시작일 칸을 만진 때
+  ["focus", "input"].forEach(function (n) { $("dd-start").addEventListener(n, function () { startAt = Date.now(); }); });
+  function psave() { progStore.save(JSON.stringify(prog)); }
   function ddKey(d) { return d.name + "|" + d.date; }
   function allDdays() {
     var seen = {};
@@ -2324,7 +2427,15 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   var KEY = "startpage-todos";
   var todos = [];
   try { todos = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { todos = []; }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(todos)); } catch (e) {} }
+  var todoStore = window.__dashStore.add(KEY, {
+    check: window.__dashStore.items,
+    merge: window.__dashStore.list(function (t) { return t.id || "글:" + t.text; }, function (m, t) {
+      if (m.text === t.text) return [Object.assign({}, t, { done: !!(m.done || t.done) })];
+      return [t, Object.assign({}, m, { id: m.id + "b" })];
+    }, function (m, t) { return m.text === t.text && !!m.done === !!t.done; }),
+    reload: function () { try { todos = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { todos = []; } renderTodos(); }
+  });
+  function save() { todoStore.save(JSON.stringify(todos)); }
 
   function renderTodos() {
     var ul = $("td-tasks"); ul.innerHTML = "";
@@ -4126,7 +4237,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
     <ul class="bk-list" id="bk-list"></ul>
   </div>
   <div class="bk-ask" id="bk-ask" hidden>
-    <p>지금 기록을 이 백업으로 바꿀까요? 바꾸기 전에 지금 기록을 자동으로 한 번 더 내려받아요. 백업에 없는 항목과 투두이스트·캘린더 연결은 그대로 둬요.</p>
+    <p>지금 기록을 이 백업으로 바꿀까요? 바꾸기 전에 지금 기록을 자동으로 한 번 더 내려받아요. 동기화를 쓰고 있으면 다른 기기의 기록도 이 백업 내용으로 바뀌어요. 백업에 없는 항목과 투두이스트·캘린더 연결은 그대로 둬요.</p>
     <div class="bk-btns"><button type="button" class="bk-main" id="bk-yes">정말 복원하기</button><button type="button" id="bk-no">취소</button></div>
   </div>
   <p class="bk-msg" id="bk-msg" role="status" aria-live="polite"></p>
@@ -4376,6 +4487,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
       keys.forEach(function (k) {
         localStorage.setItem(k, b.data[k]);
         written.push(k);
+        window.__dashStore.mark(k, b.data[k]);
         if (localStorage.getItem(k) !== b.data[k]) throw new Error(k + " 값이 제대로 저장되지 않았어요.");
       });
     } catch (e) {
@@ -4416,6 +4528,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 (function () {
   var btn = document.getElementById("sb-fs");
   if (!btn || !document.documentElement.requestFullscreen || document.fullscreenEnabled === false) return;
+  if (window.matchMedia && matchMedia("(display-mode: fullscreen)").matches) return;   // 이미 전체 화면으로 열린 설치 앱: 버튼과 첫 터치 전환이 필요 없음
   var ic = document.getElementById("sb-fs-ic"), tx = document.getElementById("sb-fs-t");
   var IN = "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", OUT = "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5";
   function sync() {
@@ -4449,7 +4562,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
 </script>
 <dialog class="bk" id="sy" aria-labelledby="sy-h">
   <h2 id="sy-h">기록 동기화</h2>
-  <p class="bk-note">탭과 노트북에서 같은 계정으로 로그인하면 기록이 서로 맞춰져요. 지금은 홈 화면의 메모만 맞춰요. 투두이스트·캘린더 연결 정보는 올리지 않아요.</p>
+  <p class="bk-note">탭과 노트북에서 같은 계정으로 로그인하면 기록이 서로 맞춰져요. 지금은 홈 화면의 메모, 할 일, D-day를 맞춰요. 투두이스트·캘린더 연결 정보는 올리지 않아요.</p>
   <form class="sy-in" id="sy-in">
     <label>이메일<input type="email" id="sy-mail" autocomplete="username" required></label>
     <label>비밀번호<input type="password" id="sy-pw" autocomplete="current-password" required></label>
@@ -4470,7 +4583,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
   <p class="bk-msg" id="sy-msg" role="status" aria-live="polite" style="margin:14px 0 0"></p>
 </dialog>
 <script>
-/* ── 기록 동기화 1단계: 로그인과 메모 (2026-12-25 추가) ──
+/* ── 기록 동기화: 로그인, 메모, 할 일, D-day (2026-12-25 추가) ──
    - 기기 안(localStorage)에 먼저 저장하고, 온라인(Supabase 표 dash_records)과 맞춘다. 인터넷이 없어도 앱은 그대로 동작한다.
    - 'base'는 마지막으로 온라인과 맞춘 내용이다. 지금 내용과 비교해 어느 쪽이 바뀌었는지 안다.
    - 양쪽이 다 바뀌었으면 덮어쓰지 않고 합친다. 온라인에 쓸 때는 번호(rev)가 그대로일 때만 써진다.
@@ -4525,7 +4638,7 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
       return token(true).then(function (t) { return call("/rest/v1/dash_records" + query, opt, t); });
     }).then(function (r) {
       if (r.ok || r.status === 409) return r;
-      throw fail("net", "온라인 저장소에서 오류가 났어요 (" + r.status + "). 기록은 이 기기에 그대로 있어요.");
+      throw fail(r.status >= 400 && r.status < 500 && r.status !== 429 ? "refused" : "net", "온라인 저장소에서 오류가 났어요 (" + r.status + "). 기록은 이 기기에 그대로 있어요.");
     });
   }
 
@@ -4590,42 +4703,82 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
     return remote + line(device() + "에서 쓴 내용") + local;
   }
 
-  /* ---------- 맞추기 ---------- */
-  function setBase(uid, value) {
+  /* ---------- 맞추기 ----------
+     맞출 기록들: 메모와, 저장 도우미(__dashStore)에 등록된 것들. 모두 같은 모양(key, get, put, merge)이다 */
+  var memoPart = {
+    key: MEMO, valid: function () { return true; },
+    get: function () { saveMemo(); return localStorage.getItem(MEMO); },
+    put: function (v, expected) { return putMemo(v, expected || ""); },
+    merge: function (base, mine, theirs) { return merge(mine || "", theirs); }
+  };
+  function parts() { return [memoPart].concat(window.__dashStore.all()); }
+  function blank(v) { return v === null || v === "" || v === "[]" || v === "{}"; }
+  function setBase(uid, key, value) {
     var st = read(STATE);
     if (!st || st.uid !== uid) st = { uid: uid, base: {} };
-    st.base[MEMO] = value; if (read(SES)) delete st.out; write(STATE, st);
+    if (key !== MEMO && localStorage.getItem(key) === value) window.__dashStore.mark(key, value);
+    if (st.base[key] === value && !st.out && !(st.sent && key in st.sent)) return;
+    if (st.sent) delete st.sent[key];
+    st.base[key] = value; if (read(SES)) delete st.out; write(STATE, st);
   }
-  function syncMemo(uid, tries) {
-    return rest("?select=value,rev&key=eq." + MEMO, {}).then(function (r) {
+  /* 보내기 직전에 적어 둔다. 써졌는데 답만 못 받았을 때, 다음에 온라인에서 이 내용을 보면 '내가 보낸 것'임을 안다 */
+  function setSent(uid, key, value) {
+    var st = read(STATE);
+    if (!st || st.uid !== uid) st = { uid: uid, base: {} };
+    st.sent = st.sent || {}; st.sent[key] = value; write(STATE, st);
+  }
+  function fetchRows(keys) {
+    return rest("?select=key,value,rev&key=in.(" + keys.join(",") + ")", {}).then(function (r) {
       if (!Array.isArray(r.data)) throw fail("net", "온라인 저장소의 답을 읽지 못했어요. 기록은 이 기기에 그대로 있어요.");
-      var row = r.data[0], local = getMemo(), st = read(STATE);
-      var base = st && st.uid === uid && typeof st.base[MEMO] === "string" ? st.base[MEMO] : null;
-      var next;
-      if (!row) {
-        if (!local) return true;
-        next = local;
-      } else if (row.value === local) { setBase(uid, local); return true; }
-      else if (base !== null && local === base) next = row.value;       // 온라인만 바뀜
-      else if (base !== null && row.value === base) next = local;       // 이 기기만 바뀜
-      else next = merge(local, row.value);                              // 둘 다 바뀜, 또는 처음 연결
-
-      if (next !== local) {
-        if (!putMemo(next, local)) { soon(5000); return false; }
-        if (next === row.value) { setBase(uid, next); return true; }
-      }
-      var body = { value: next, device: device() }, job;
-      if (row) job = rest("?key=eq." + MEMO + "&rev=eq." + row.rev, { method: "PATCH", body: body, prefer: "return=representation" });
-      else { body.key = MEMO; job = rest("", { method: "POST", body: body, prefer: "return=representation" }); }
-      return job.then(function (w) {
-        if (w.ok && Array.isArray(w.data) && w.data.length === 1 && w.data[0].value === next) { setBase(uid, next); return true; }
-        if (tries > 0) return syncMemo(uid, tries - 1);                 // 그사이 다른 기기가 바꿈: 다시 받아서 비교
-        throw fail("net", "다른 기기와 동시에 바뀌어 맞추지 못했어요. 잠시 뒤 다시 맞출게요.");
-      });
+      var m = {}; r.data.forEach(function (x) { m[x.key] = x; }); return m;
     });
+  }
+  /* 기록 하나 맞추기. "ok": 맞춤, "later": 입력 중이라 나중에, "broken": 깨진 기록이라 건드리지 않음 */
+  function syncOne(uid, p, row, tries) {
+    var local = p.get(), st = read(STATE), next;
+    var base = st && st.uid === uid && typeof st.base[p.key] === "string" ? st.base[p.key] : null;
+    if (row && st && st.uid === uid && st.sent && st.sent[p.key] === row.value) base = row.value;
+    if (p.known && !p.known(local)) base = null;                      // 확인 없이 쓴 화면이 있었으면 빠진 항목을 지운 것으로 보지 않는다
+    if (local === null) base = null;                                  // 이 기기에 아예 없으면 지운 것이 아니라 처음 만난 것으로 본다
+    if ((local && !p.valid(local)) || (row && !p.valid(row.value))) return Promise.resolve("broken");
+    if (!row) {
+      if (blank(local)) return Promise.resolve("ok");
+      next = local;
+    } else if (row.value === local) { setBase(uid, p.key, local); return Promise.resolve("ok"); }
+    else if (base !== null && local === base) next = row.value;       // 온라인만 바뀜
+    else if (base !== null && row.value === base) next = local;       // 이 기기만 바뀜
+    else if (local === null) next = row.value;
+    else next = p.merge(base, local, row.value);                      // 둘 다 바뀜, 또는 처음 연결
+
+    if (next !== local) {
+      if (!p.put(next, local)) { soon(5000); return Promise.resolve("later"); }
+      if (row && next === row.value) { setBase(uid, p.key, next); return Promise.resolve("ok"); }
+    }
+    if (row) setBase(uid, p.key, row.value);   // next에는 온라인 내용이 이미 합쳐져 있다. 올리기에 실패해도 다음 비교가 맞게 된다
+    setSent(uid, p.key, next);
+    var body = { value: next, device: device() }, job;
+    if (row) job = rest("?key=eq." + p.key + "&rev=eq." + row.rev, { method: "PATCH", body: body, prefer: "return=representation" });
+    else { body.key = p.key; job = rest("", { method: "POST", body: body, prefer: "return=representation" }); }
+    return job.then(function (w) {
+      if (w.ok && Array.isArray(w.data) && w.data.length === 1 && w.data[0].value === next) { setBase(uid, p.key, next); return "ok"; }
+      if (tries > 0) return fetchRows([p.key]).then(function (m) { return syncOne(uid, p, m[p.key], tries - 1); });   // 그사이 다른 기기가 바꿈
+      throw fail("net", "다른 기기와 동시에 바뀌어 맞추지 못했어요. 잠시 뒤 다시 맞출게요.");
+    });
+  }
+  function syncAll(uid) {
+    var ps = parts(), res = [], bad = null;
+    return fetchRows(ps.map(function (p) { return p.key; })).then(function (rows) {
+      return ps.reduce(function (chain, p) {
+        return chain.then(function () { return syncOne(uid, p, rows[p.key], 3); }).then(function (r) { res.push(r); }, function (e) {
+          if (e.code !== "refused") throw e;
+          bad = e;                                                    // 한 기록이 거절돼도 나머지는 계속 맞춘다
+        });
+      }, Promise.resolve());
+    }).then(function () { if (bad) throw bad; return res; });
   }
 
   var waiting = null, running = null, again = false, timer = null, last = 0;
+  window.__dashSyncSoon = function () { if (read(SES)) soon(2000); };   // 할 일 등을 저장하면 곧 맞춘다
   function soon(ms) { clearTimeout(timer); timer = setTimeout(sync, ms); }
   /* 창을 여러 개 열어도 한 번에 하나만 맞춘다 */
   function alone(fn) { return navigator.locks ? navigator.locks.request("dashsync", fn) : fn(); }
@@ -4636,10 +4789,11 @@ html:not(.wall) .view .card:hover .wo-list li.one .bt { background: linear-gradi
     running = alone(function () {
       var s = read(SES);
       if (!s) throw fail("out", "로그인이 필요해요.");
-      return syncMemo(s.uid, 3);
-    }).then(function (done) {
-      if (done) { last = Date.now(); say("모두 맞춰졌어요.", "ok"); }
-      else say("메모를 쓰는 중이라 조금 뒤에 맞출게요.");
+      return syncAll(s.uid);
+    }).then(function (res) {
+      if (res.indexOf("broken") !== -1) say("읽을 수 없는 기록이 있어서 그 항목은 맞추지 않고 그대로 두었어요. 백업을 받아 두고 알려 주세요.", "bad");
+      else if (res.indexOf("later") === -1) { last = Date.now(); say("모두 맞춰졌어요.", "ok"); }
+      else say("입력하는 중이라 조금 뒤에 맞출게요.");
     }).catch(function (e) {
       say(e.code ? e.message : "이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.", "bad");
     }).then(function () {
