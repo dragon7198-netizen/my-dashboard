@@ -349,17 +349,6 @@ a:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible
 .td-desc { display: block; font-size: 0.76rem; color: var(--muted); }
 .td-late { flex: none; font-size: 0.72rem; letter-spacing: 0.04em; color: var(--warm); }
 .td-del { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--faint); font-size: 1.05rem; line-height: 1; cursor: pointer; }
-.td-memo { margin-top: auto; padding-top: 22px; }
-.td-memo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 8px; }
-.td-memo-head h3 { margin: 0; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.18em; color: var(--muted); }
-.td-memo-head span { font-size: 0.7rem; color: var(--faint); }
-.td-memo textarea {
-  display: block; width: 100%; min-height: 96px; resize: vertical; padding: 12px 14px;
-  font: inherit; font-size: 0.9rem; line-height: 1.7; color: var(--ink);
-  background: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .07); border-radius: 6px;
-}
-.td-memo textarea::placeholder { color: var(--faint); }
-.td-memo textarea:focus-visible { outline: none; border-color: rgba(255, 255, 255, .3); }
 .td-del:hover { background: var(--accent-soft); color: var(--ink); }
 /* 할 일 글자 고치기: 연필 버튼과 고치는 칸 */
 .td-pen { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: -8px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: pointer; }
@@ -399,6 +388,26 @@ html.wall .td-pen { display: none; }
 .qz-exp { margin: 18px 0 0; padding: 14px 18px; border-left: 2px solid rgba(255, 255, 255, .35); background: var(--accent-soft); font-size: 0.9rem; line-height: 1.75; color: var(--muted); }
 .qz-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; }
 .qz-nav button:disabled { opacity: .35; cursor: default; }
+
+/* ── 메모 한 줄 (검색창 아래) ── 평소에는 첫 줄만, 누르면 아래 카드 위로 펼쳐짐.
+   바깥 칸(.hm-memo)의 높이는 늘 한 줄이라, 펼쳐도 아래 카드가 밀리지 않음 */
+.top { position: relative; z-index: 5; }
+.hm-memo { position: relative; height: 40px; }
+.hm-memo-box {
+  position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; gap: 14px; padding: 7px 18px;
+  background: #101010; border: 1px solid rgba(255, 255, 255, .09); border-radius: 20px;
+}
+.hm-memo-box label { flex: none; line-height: 24px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.18em; color: var(--muted); cursor: text; }
+.hm-memo textarea {
+  display: block; flex: 1; min-width: 0; height: 24px; padding: 0; margin: 0; resize: none; overflow: hidden;
+  font: inherit; font-size: 0.9rem; line-height: 24px; color: var(--ink); background: transparent; border: 0; border-radius: 0;
+}
+.hm-memo textarea::placeholder { color: var(--faint); }
+.hm-memo textarea:focus-visible { outline: none; }
+.hm-memo-box > span { flex: none; line-height: 24px; font-size: 0.7rem; color: var(--faint); }
+.hm-memo-box > span:empty { display: none; }
+.hm-memo:focus-within .hm-memo-box { background: #151515; border-color: rgba(255, 255, 255, .35); box-shadow: 0 18px 40px rgba(0, 0, 0, .7); }
+.hm-memo:focus-within textarea { height: 240px; max-height: 40vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
 
 .foot { margin: 4px 0 0; text-align: center; font-size: 0.72rem; letter-spacing: 0.06em; color: var(--faint); }
 
@@ -457,8 +466,6 @@ html.wall .td-pen { display: none; }
 .td-head { margin-bottom: 10px; }
 .td-list li { padding: 8px 0; font-size: 0.92rem; }
 .td-sub { margin: 12px 0 2px; }
-.td-memo { padding-top: 14px; }
-.td-memo textarea { min-height: 54px; padding: 9px 12px; font-size: 0.86rem; }
 
 .quiz { display: flex; flex-direction: column; }
 .qz-head { margin-bottom: 10px; }
@@ -496,7 +503,7 @@ html.wall .qz-exp { flex: 0 1 auto; min-height: 0; max-height: none; overflow: h
 html.wall { font-size: 17px; }
 html.wall body { height: 100vh; min-height: 0; overflow: hidden; }
 html.wall .search, html.wall .dd-panel, html.wall .td-add,
-html.wall #td-connect, html.wall #td-clear, html.wall .td-panel, html.wall .td-memo,
+html.wall #td-connect, html.wall #td-clear, html.wall .td-panel, html.wall .hm-memo,
 html.wall .foot, html.wall .dd-edit { display: none !important; }
 /* 배경화면 앱은 화면 밖에서 그린 그림을 옮겨 붙이는 방식이라, 등장 효과·움직임이 있으면 일부가 찌그러져 보일 수 있어 모두 끔 */
 html.wall *, html.wall *::before, html.wall *::after { animation: none !important; transition: none !important; }
@@ -1738,8 +1745,9 @@ html.sb-open .sb { width: calc(220px + var(--sa-l)); }
   html:not(.wall) .cal-w { margin-bottom: 5px; }
   html:not(.wall) .clock strong { font-size: 3.6rem; }
   html:not(.wall) .row > .card { padding: 14px 20px; }
-  html:not(.wall) .td-memo { padding-top: 8px; }
   html:not(.wall) .hours { margin-top: 6px; }
+  html:not(.wall) .hm-memo { height: 34px; margin-top: -4px; }
+  html:not(.wall) .hm-memo-box { padding-top: 4px; padding-bottom: 4px; }
   html:not(.wall) .next { padding-top: 4px; gap: 0; }
 }
 @media (min-width: 1100px) and (max-height: 660px) {
@@ -1937,6 +1945,13 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
       </select>
       <a class="go" id="go" href="https://www.google.com/" target="_blank" rel="noopener">검색</a>
     </div>
+    <div class="hm-memo">
+      <div class="hm-memo-box">
+        <label id="memo-h" for="memo">메모</label>
+        <textarea id="memo" rows="1" placeholder="잠깐 적어 둘 것 (자동 저장)" maxlength="2000"></textarea>
+        <span id="memo-saved" role="status"></span>
+      </div>
+    </div>
   </header>
 
   <div class="row">
@@ -1968,10 +1983,6 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
     </div>
     <h3 class="td-sub" id="td-local-label" hidden>직접 적은 할 일</h3>
     <ul class="td-list" id="td-tasks"></ul>
-    </div>
-    <div class="td-memo">
-      <div class="td-memo-head"><h3 id="memo-h">메모</h3><span id="memo-saved"></span></div>
-      <textarea id="memo" aria-labelledby="memo-h" placeholder="잠깐 적어 둘 것을 써 두세요. 이 브라우저에 자동으로 저장돼요." maxlength="2000"></textarea>
     </div>
   </section>
     <section class="card quiz" id="qz-quiz" aria-labelledby="qz-h">
@@ -3013,6 +3024,9 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
   /* ---------- 메모 (이 브라우저에만 자동 저장) ---------- */
   var MKEY = "startpage-memo", memo = $("memo"), memoTimer;
   try { memo.value = localStorage.getItem(MKEY) || ""; } catch (e) {}
+  memo.parentNode.addEventListener("mousedown", function (e) { if (e.target !== memo) { e.preventDefault(); memo.focus(); } });   // 줄의 여백을 눌러도 펼침
+  memo.addEventListener("blur", function () { memo.scrollTop = 0; });   // 접었을 때 늘 첫 줄이 보이게
+  memo.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.isComposing) memo.blur(); });
   memo.addEventListener("input", function () {
     clearTimeout(memoTimer);
     memoTimer = setTimeout(function () {
