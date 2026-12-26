@@ -1875,6 +1875,28 @@ html:not(.wall) .view .card.wk:hover { transform: none; background-color: #13131
 #view-workout .wo-ed input.rtsel { flex: 0 1 92px; width: 92px; }
 #view-workout .wo-ed .wo-x { margin-top: 0; margin-bottom: 0; }
 </style>
+<style>
+/* ── 운동 종류별 색 (2026-12-26) ── 색을 바꾸려면 아래 네 줄만 고치면 됨.
+   골드(오늘·목표), 붉은색·초록색(상태)과 헷갈리지 않는 색으로 고름. 완료한 세트·기록은 그대로 흰색 */
+#view-workout { --k-wt: #e2a5c0; --k-run: #8fb8f0; --k-soc: #7ccbc9; --k-etc: #c0a9ee; }
+#view-workout :is([data-k="wt"], .s-wt, .wo-tag.wt, .wo-chips .wt) { --c: var(--k-wt); }
+#view-workout :is([data-k="run"], .s-run, .wo-tag.run, .wo-chips .run, .wo-rform) { --c: var(--k-run); }
+#view-workout :is([data-k="soc"], .s-soc, .wo-tag.soc, .wo-chips .soc, .wo-sform) { --c: var(--k-soc); }
+#view-workout :is([data-k="etc"], .s-etc, .wo-tag.etc, .wo-chips .etc) { --c: var(--k-etc); }
+/* 종류 고르기: 평소에는 아이콘만, 고르면 바탕까지 */
+#view-workout .wo-kind button svg { color: var(--c); }
+#view-workout .wo-kind button[aria-pressed="true"] { background: var(--c); color: #0a0a0a; }
+#view-workout .wo-kind button[aria-pressed="true"] svg { color: inherit; }
+#view-workout .wo-rtype button[aria-pressed="true"] { background: var(--c); border-color: var(--c); }
+/* 오늘 루틴 알약: 아이콘과 테두리 */
+#view-workout .wo-tag { border-color: var(--c); }
+#view-workout .wo-tag svg { color: var(--c); }
+/* 기록 목록: 소제목과 왼쪽 세로줄 */
+#view-workout .wo-list .grp > span:first-child { color: var(--c); }
+#view-workout .wo-list li.sec :is(.k-wt, .k-run, .k-soc, .k-etc) { border-left-color: var(--c); }
+/* 주간 루틴: 고른 종류만 */
+#view-workout .wo-chips button[aria-pressed="true"] { background: var(--c); border-color: var(--c); }
+</style>
 </head>
 <body>
 <div class="sb-hot" id="sb-hot" aria-hidden="true"></div>
